@@ -1,0 +1,39 @@
+appId: com.voxera.desktop
+productName: Voxera
+# 未 Authenticode ローカル/CI: e-builder 25 では yml `electronFuses` 非対応。v26+ で指定可能。
+# ASAR 整合性 + 署名まわり → winCodeSign 7z 展開（symlink 権限）に入る経路を避けやすい。
+forceCodeSigning: false
+asar: false
+toolsets:
+  winCodeSign: "1.1.0"
+electronFuses:
+  enableEmbeddedAsarIntegrityValidation: false
+directories:
+  output: release
+  buildResources: ../landing/assets
+# Vite+tsc 出力 + copy_electron_dist_assets.cjs。UI アイコンは landing/assets 一式
+files:
+  - dist/**
+  - ../landing/assets/**
+# PyInstaller 出力は asar 内に入れると子プロセス起動不可。`process.resourcesPath/voxera-engine` に出す（engine_ipc 参照）。
+extraResources:
+  - from: ../target/release/voxera-engine
+    to: voxera-engine
+  - ../landing/assets/app_icon.ico
+  - ../landing/assets/app_icon.png
+  - ../landing/assets/app_icon_tray.png
+  - ../landing/assets/voxera_notify.png
+  - ../landing/assets/voxera_notify@2x.png
+extraMetadata:
+  main: dist/main.js
+win:
+  # electron-builder の自前 rcedit/署名は使わず、build_windows_installer.ps1 で実施する。
+  # true にすると extraResources 内の resources\voxera-engine\Voxera.exe も自動署名対象となり、
+  # winCodeSign-2.6.0.7z の symlink 展開で symlink 権限不足エラーになる（CLAUDE 注: Developer Mode 必須化）。
+  # false でも build script が rcedit でアイコン/バージョン情報を埋めるので最終 EXE への影響はない。
+  signAndEditExecutable: false
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: ../landing/assets/app_icon.ico

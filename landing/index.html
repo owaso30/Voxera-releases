@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>日本語で話して英語メール・Slack｜Windows音声入力の多言語ハブ - Voxera</title>
+    <meta
+      name="description"
+      content="日本語で話すだけで、敬語・トーン・箇条書きを整えた英語のメールやSlackに変換し、いまの入力欄へそのまま入力。日本語UI・Windows対応のデスクトップ音声入力アプリ Voxera。選択テキストの音声編集、長文のライブ注入、辞書800語・AI校正は全プラン共通。無料は月1,500ワード、Proは無制限。"
+    />
+    <meta
+      name="keywords"
+      content="日本語で話して英語 メール, 音声入力 英語 メール Windows, 多言語ハブ 音声入力, Windows 音声入力 日本語UI, 選択範囲 音声編集, 音声 翻訳 貼り付け, カーソル 音声入力, デスクトップ ディクテーション Windows, 音声入力 AI校正, ライブ注入 音声入力, Wispr Flow Windows 代替, Voicr Windows 代替, voxera, Voxera, ボクセラ"
+    />
+    <link rel="canonical" href="https://voxera-voiceapp.com/" />
+    <link rel="alternate" hreflang="ja" href="https://voxera-voiceapp.com/" />
+    <link rel="alternate" hreflang="x-default" href="https://voxera-voiceapp.com/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Voxera" />
+    <meta property="og:url" content="https://voxera-voiceapp.com/" />
+    <meta property="og:title" content="日本語で話して英語メール・Slack｜Windows音声入力の多言語ハブ｜Voxera" />
+    <meta
+      property="og:description"
+      content="日本語で話すだけで、敬語・トーン・箇条書きを整えた英語のメール・Slackに変換し、いまの入力欄へ直接入力。日本語UI・Windows対応。選択テキストの音声編集とライブ注入にも対応。無料は月1,500ワード。"
+    />
+    <meta property="og:image" content="https://voxera-voiceapp.com/assets/voxera-promo.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="675" />
+    <meta property="og:locale" content="ja_JP" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="日本語で話して英語メール・Slack｜Windows音声入力の多言語ハブ" />
+    <meta
+      name="twitter:description"
+      content="日本語で話すだけで、敬語・トーン付きの英語メール・Slackに整えて入力欄へ。日本語UI・Windows対応のデスクトップ音声入力。選択範囲の音声編集とライブ注入にも対応。"
+    />
+    <meta name="twitter:image" content="https://voxera-voiceapp.com/assets/voxera-promo.png" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "name": "Voxera",
+            "url": "https://voxera-voiceapp.com/",
+            "inLanguage": "ja",
+            "description": "日本語で話すだけで英語のメール・Slackに整えて入力できる、Windows対応・日本語UIのデスクトップ音声入力。多言語ハブ、ライブ注入、選択範囲の音声編集、辞書とAI校正を搭載。"
+          },
+          {
+            "@type": "SoftwareApplication",
+            "name": "Voxera",
+            "alternateName": "ボクセラ",
+            "applicationCategory": "UtilitiesApplication",
+            "operatingSystem": "Windows",
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+            "description": "日本語で話すだけで、敬語・トーン・箇条書きを整えた英語のメール・Slackに変換していまの入力欄へ入力できる、Windows対応・日本語UIのデスクトップ音声入力アプリ。多言語ハブ、ライブ注入、選択範囲への音声指示、Whisper級認識、辞書800語、AI校正。無料は月1,500ワード、Proは無制限。",
+            "keywords": "日本語で話して英語 メール, 音声入力 英語 メール Windows, 多言語ハブ 音声入力, Windows 音声入力 日本語UI, 選択範囲 音声編集, 音声 翻訳 貼り付け, デスクトップ ディクテーション Windows, voxera, Voxera, ボクセラ",
+            "url": "https://voxera-voiceapp.com/",
+            "image": "https://voxera-voiceapp.com/assets/voxera-promo.png"
+          }
+        ]
+      }
+    </script>
+    <link rel="icon" type="image/png" href="assets/app_icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="site-nav">
+      <div class="wrap inner">
+        <a class="brand" href="/">
+          <img src="assets/app_icon.png" width="36" height="36" alt="" />
+          Voxera
+        </a>
+        <nav aria-label="メイン">
+          <ul class="nav-links">
+            <li><a href="/#product">製品について</a></li>
+            <li><a href="/#developers">開発者の方へ</a></li>
+            <li><a href="/#features">主な特長</a></li>
+            <li><a href="/faq">FAQ</a></li>
+            <li><a href="/contact">お問い合わせ</a></li>
+            <li><a href="/privacy">プライバシー</a></li>
+          </ul>
+        </nav>
+        <div class="nav-actions">
+          <a class="btn btn-ghost" href="/#pricing">料金</a>
+          <a class="btn btn-primary" href="/#download">ダウンロード</a>
+        </div>
+      </div>
+    </header>
+
+    <main id="top">
+      <section class="hero">
+        <div class="wrap hero-grid">
+          <div class="hero-head">
+            <p class="section-label hero-kicker">日本人の英語コミュニケーションに</p>
+            <h1 class="hero-title">
+              <span class="hero-title__line hero-title__line--primary"
+                >日本語で話すだけ。<br class="hero-title__forced-break" aria-hidden="true" />英語のメールもチャットも。</span>
+              <span class="hero-title__line hero-title__line--subtitle">多言語ハブ — 話した言語のまま、そのまま送れる英文に</span>
+            </h1>
+          </div>
+          <div class="hero-copy">
+            <div class="hero-lead-block">
+              <p class="hero-lead-callout" role="note">
+                <span class="hero-lead-callout__eyebrow">こんな往復、していませんか</span>
+                <span class="hero-lead-callout__text">日本語で下書き → 翻訳タブ → コピペ → 体裁を直す。</span>
+              </p>
+              <div class="hero-lead-panel">
+                <p class="hero-lead-panel__intro">
+                  <span class="hero-lead-brand">Voxera</span> なら、<strong>話すだけ</strong>で送れる英文まで。
+                </p>
+                <ol class="hero-flow" aria-label="Voxera の3ステップ">
+                  <li class="hero-flow__step">
+                    <span class="hero-flow__num">1</span>
+                    <span class="hero-flow__body">
+                      <span class="hero-flow__title">日本語で話す</span>
+                      <span class="hero-flow__desc">キーボードも翻訳タブもいりません</span>
+                    </span>
+                  </li>
+                  <li class="hero-flow__step">
+                    <span class="hero-flow__num">2</span>
+                    <span class="hero-flow__body">
+                      <span class="hero-flow__title">送れる英語に整える</span>
+                      <span class="hero-flow__desc">敬語・トーン・箇条書きまで自動で調整</span>
+                    </span>
+                  </li>
+                  <li class="hero-flow__step">
+                    <span class="hero-flow__num">3</span>
+                    <span class="hero-flow__body">
+                      <span class="hero-flow__title">入力欄へ直接入力</span>
+                      <span class="hero-flow__desc">メール・Slack・チャットにそのまま</span>
+                    </span>
+                  </li>
+                </ol>
+                <p class="hero-lead-meta">
+                  <span class="hero-lead-meta__item">辞書とカスタム指示で、固有名詞や社名も安定</span>
+                </p>
+              </div>
+            </div>
+            <div class="hero-cta hero-cta--split">
+              <a
+                class="btn btn-primary"
+                data-download-win
+                href="https://github.com/owaso30/Voxera-releases/releases/download/v1.0.0/Voxera-Setup-1.0.0.exe"
+                >Windows版を入手</a
+              >
+              <p class="hero-download-note"><a href="/#pricing">料金プランを見る</a></p>
+            </div>
+          </div>
+          <figure class="hero-visual" id="product">
+            <img
+              src="assets/voxera-promo.png"
+              alt="Voxera：Windows向けAI音声入力（リアルタイム転写・AI校正・音声テキスト編集）"
+              width="1376"
+              height="768"
+              loading="eager"
+            />
+          </figure>
+        </div>
+        <ul class="wrap hero-specbar" aria-label="概要">
+          <li class="hero-spec">
+            <span class="hero-spec__label">全プランに含む機能</span>
+            <span class="hero-spec__value"
+              >AI校正・辞書最大<strong>800語</strong>・カスタム指示・ライブ注入・<strong>多言語ハブ</strong>・<strong>選択テキストへの音声指示</strong></span
+            >
+          </li>
+          <li class="hero-spec">
+            <span class="hero-spec__label">料金</span>
+            <span class="hero-spec__value"
+              >無料は<strong>月1,500ワード</strong>／Proは<strong>無制限</strong>（月額5米ドル・年額48米ドル）</span
+            >
+          </li>
+          <li class="hero-spec">
+            <span class="hero-spec__label">対応OS</span>
+            <span class="hero-spec__value"><strong>Windows 10 / 11</strong>（64bit）</span>
+          </li>
+        </ul>
+      </section>
+
+      <section id="philosophy">
+        <div class="wrap">
+          <p class="section-label center">Voxera の機能</p>
+          <h2 class="section-title center">あえてシンプルに</h2>
+          <p class="section-intro center">
+            Voxera が絞り込んだのは、<strong>サインイン</strong>と<strong>画面の出し方</strong>の2点です。サインインは<strong>Google・Microsoft</strong>のアカウントだけ。専用のID・パスワードは作りません。操作は<strong>ホットキー</strong>と<strong>細いフローティングバー</strong>に集約し、バーは録音・文字起こしなどの処理中だけ表示。待機中は自動で隠れるので、いまの作業を邪魔しません。
+          </p>
+          <div class="philosophy-cards">
+            <article class="card card--social-login">
+              <div class="social-login-badges" role="list" aria-label="サインインに使えるアカウント">
+                <span class="social-badge social-badge--google" role="listitem" aria-label="Google">
+                  <svg class="social-badge__icon" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path
+                      fill="#4285F4"
+                      d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+                    />
+                  </svg>
+                </span>
+                <span class="social-badge social-badge--microsoft" role="listitem" aria-label="Microsoft">
+                  <svg class="social-badge__icon" width="18" height="18" viewBox="0 0 23 23" aria-hidden="true" focusable="false">
+                    <path fill="#f25022" d="M1 1h10v10H1z" />
+                    <path fill="#7fba00" d="M12 1h10v10H12z" />
+                    <path fill="#00a4ef" d="M1 12h10v10H1z" />
+                    <path fill="#ffb900" d="M12 12h10v10H12z" />
+                  </svg>
+                </span>
+              </div>
+              <h3 class="social-login-heading">アカウントでサインイン</h3>
+              <p class="social-login-copy">
+                サインインは<strong>Google・Microsoft</strong>の各アカウントのみです。Voxera 専用のユーザー名・パスワードはありません。
+              </p>
+            </article>
+            <article class="card card--floating-bar">
+              <div class="floating-bar-preview" aria-hidden="true">
+                <div class="floating-bar-preview__window">
+                  <span class="floating-bar-preview__dots"><span></span><span></span><span></span></span>
+                  <span class="floating-bar-preview__title">作業中のアプリ</span>
+                </div>
+                <div class="floating-bar-preview__dock">
+                  <div class="floating-bar-preview__bar">
+                    <span class="floating-bar-preview__pulse"></span>
+                    <span class="floating-bar-preview__label">録音中 ···</span>
+                  </div>
+                </div>
+              </div>
+              <h3 class="floating-bar-heading">フローティングバーとホットキー</h3>
+              <p class="floating-bar-copy">
+                録音・文字起こし・校正などの<strong>処理中だけ</strong>画面下に細いバーを出し、待機中は自動で隠します。録音のオン／オフは<strong>ホットキー</strong>（キーは設定で変更）。無音が続いたら区切ることにも対応し、マイクや辞書などの設定は専用ウィンドウへ。反映が終われば、そのまま手元のアプリに集中できます。
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="alt" id="dictation">
+        <div class="wrap split">
+          <div class="split-text">
+            <p class="section-label">カーソルに直接入力</p>
+            <h2 class="section-title">カーソル位置に音声転写</h2>
+            <p class="section-intro">
+              <strong>テキストを選択しなければ</strong>、ホットキーで録音のオン／オフを切り替えながら話すだけ。文字起こしした文が、校正されたうえで、いまフォーカスしている入力欄のカーソル位置に入ります。メールもチャットも IDE も、フォーカスさえ合っていればそのまま文字に。<strong>無料プランでもここが主役</strong>です。
+            </p>
+            <a class="btn btn-primary" href="/#download">入手する</a>
+          </div>
+          <div class="split-visual">
+            <img
+              src="assets/voxera-promo-simple-voice-input.png"
+              alt="Voxera：シンプルなフローティングバーとホットキーで、カーソル位置へ音声から文字入力"
+              width="1376"
+              height="768"
+              loading="lazy"
+            />
+          </div>
+        </div>
+      </section>
+
+      <section id="voice-instruction">
+        <div class="wrap split reverse">
+          <div class="split-text">
+            <p class="section-label">選択して書き換え</p>
+            <h2 class="section-title">テキストを選択して音声指示</h2>
+            <p class="section-intro">
+              <strong>テキストを選択した状態で</strong>録音すると、その範囲への「指示」として動きます。「短くして」「もっとフォーマルに」「箇条書きに」など、声の内容がその場で反映され、選択範囲を書き換えます。同じホットキーで、<strong>足す編集（追記）</strong>と<strong>直す編集（書き換え）</strong>を行き来できます。
+            </p>
+          </div>
+          <div class="split-visual">
+            <img
+              src="assets/voxera-promo-selection-instruction.png"
+              alt="Voxera：選択したテキストに音声で指示し、その場で書き換え"
+              width="1376"
+              height="768"
+              loading="lazy"
+            />
+          </div>
+        </div>
+      </section>
+
+      <section class="feature-trio-section" aria-labelledby="feature-trio-heading-ja">
+        <div class="wrap">
+          <h2 class="feature-trio-section__title" id="feature-trio-heading-ja">いまの作業に、そのまま乗る</h2>
+          <div class="feature-trio" role="list">
+            <article class="feature-trio__card" role="listitem">
+              <div class="feature-trio__icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                  <path d="M4 9V6a2 2 0 012-2h12a2 2 0 012 2v3M4 9h16M4 9v7a2 2 0 002 2h2m12-9v7a2 2 0 01-2 2h-2m-8 0h8" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M9 17h6" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+                </svg>
+              </div>
+              <h3 class="feature-trio__title">ホットキー一発で</h3>
+              <p class="feature-trio__body">メールもチャットも IDE も、フォーカスさえ合っていれば頭の中の言葉をそのまま文字に</p>
+            </article>
+            <article class="feature-trio__card" role="listitem">
+              <div class="feature-trio__icon feature-trio__icon--violet" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                  <path d="M7 3h8l4 4v12a2 2 0 01-2 2H7a2 2 0 01-2-2V5a2 2 0 012-2z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+                  <path d="M7 3v6h6" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+                  <path d="M9 13h8M9 17h6" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+                  <path d="M19 2l2 2-6 6" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </div>
+              <h3 class="feature-trio__title">「選んでから話す」をちゃんと扱う</h3>
+              <p class="feature-trio__body">多くの音声入力はカーソルへの追記が中心。ハイライトに向けて指示を飛ばす体験は、かゆいところに手が届く感覚です</p>
+            </article>
+            <article class="feature-trio__card" role="listitem">
+              <div class="feature-trio__icon feature-trio__icon--amber" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                  <path d="M4 21V14M4 10V3M12 21v-6M12 13V3M20 21v-3M20 14V3" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+                  <circle cx="4" cy="12" r="2" fill="currentColor"/>
+                  <circle cx="12" cy="16" r="2" fill="currentColor"/>
+                  <circle cx="20" cy="18" r="2" fill="currentColor"/>
+                </svg>
+              </div>
+              <h3 class="feature-trio__title">独自の環境に言葉を寄せる</h3>
+              <p class="feature-trio__body">辞書とカスタム指示で、固有名詞や略語、トーンを揃えやすくします</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="alt" id="live-injection">
+        <div class="wrap split">
+          <div class="split-text">
+            <p class="section-label">長文・連続入力</p>
+            <h2 class="section-title">ライブ注入</h2>
+            <p class="section-intro">
+              録音中に一定間隔でカーソルへ逐次貼り付け、長い会議・取材・ウォークスルーでも「止めるまで空欄」のストレスを減らします。議事メモや仕様・チケットを、別メモではなく<strong>いま開いているドキュメントや Slack</strong>へそのまま口述したいエンジニア・PM・ライターなどに向いていて、<strong>いまの入力欄に溜まっていく</strong>感覚で進められます。
+            </p>
+          </div>
+          <div class="split-visual is-bare">
+            <div class="voice-draft-card" aria-hidden="true">
+              <div class="voice-draft-card__chrome">
+                <span class="voice-draft-card__dots"><span></span><span></span><span></span></span>
+                <span class="voice-draft-card__pill">録音中 — ライブ注入</span>
+              </div>
+              <div class="voice-draft-card__body">
+                <span class="voice-draft-card__label">いま開いているドキュメント</span>
+                <p class="voice-draft-card__voice">
+                  本日の決定：ログイン改善を最優先。<span class="hl">次の打ち手はオンボーディングの簡素化</span><span class="live-caret">▍</span>
+                </p>
+              </div>
+              <div class="voice-draft-card__foot">
+                <span class="voice-draft-card__arrow">↳</span>
+                <span class="voice-draft-card__hint">話しながら、一定間隔でカーソル位置へ自動で追記されていきます。</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="multilingual-hub-ja" aria-labelledby="multilingual-hub-heading">
+        <div class="wrap split reverse">
+          <div class="split-text">
+            <p class="section-label">グローバルな執筆</p>
+            <h2 class="section-title" id="multilingual-hub-heading">多言語ハブ</h2>
+            <p class="section-intro">
+              話す言語のまま<strong>貼り先の言語・文体・トーン</strong>まで整え、フォーマル／短文／箇条書きなど用途のプリセットから選べます。海外の取引先メールや、読み手の言語・敬語レベルが頭の中の言語と違う Slack の返信、英語と日本語を<strong>同じ日に何度も切り替える</strong>営業・サポート・コンサルやグローバルチームの担当者に向けて、翻訳タブとコピペの往復を減らし、<strong>その場で送れる形</strong>に近づけます。
+            </p>
+          </div>
+          <div class="split-visual">
+            <img
+              src="assets/voxera-promo-multilingual-hub.png"
+              alt="多言語ハブ: 英語で Hello everyone と話し、大家好 や 皆さん、こんにちは など整形済みテキストとして貼れる"
+              width="1376"
+              height="768"
+              loading="lazy"
+            />
+          </div>
+        </div>
+      </section>
+
+      <section class="languages-cta" aria-labelledby="languages-heading">
+        <div class="wrap languages-cta__wrap">
+          <header class="languages-cta__header">
+            <p class="section-label">言語</p>
+            <h2 class="section-title" id="languages-heading">日本語を含め9言語に対応</h2>
+          </header>
+          <div class="languages-cta__panel">
+            <p class="languages-cta__lede">
+              文字起こしは<strong>設定で言語を1つ選び</strong>（Whisper 向けに固定）、その言語として認識します。
+            </p>
+            <ul class="lang-grid" aria-label="転写で選べる言語">
+              <li>
+                <span class="lang-chip"><span class="lang-chip__name">英語</span><span class="lang-chip__code">EN</span></span>
+              </li>
+              <li>
+                <span class="lang-chip"><span class="lang-chip__name">日本語</span><span class="lang-chip__code">JA</span></span>
+              </li>
+              <li>
+                <span class="lang-chip"><span class="lang-chip__name">中国語</span><span class="lang-chip__code">ZH</span></span>
+              </li>
+              <li>
+                <span class="lang-chip"><span class="lang-chip__name">韓国語</span><span class="lang-chip__code">KO</span></span>
+              </li>
+              <li>
+                <span class="lang-chip"><span class="lang-chip__name">ドイツ語</span><span class="lang-chip__code">DE</span></span>
+              </li>
+              <li>
+                <span class="lang-chip"><span class="lang-chip__name">フランス語</span><span class="lang-chip__code">FR</span></span>
+              </li>
+              <li>
+                <span class="lang-chip"><span class="lang-chip__name">スペイン語</span><span class="lang-chip__code">ES</span></span>
+              </li>
+              <li>
+                <span class="lang-chip"><span class="lang-chip__name">ポルトガル語</span><span class="lang-chip__code">PT</span></span>
+              </li>
+              <li>
+                <span class="lang-chip"><span class="lang-chip__name">ロシア語</span><span class="lang-chip__code">RU</span></span>
+              </li>
+            </ul>
+            <p class="languages-cta__note">
+              実際の入力フローまで含めて同じ言語セットで検証しており、数だけ増やした未検証のロケールは載せていません。
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="alt">
+        <div class="wrap">
+          <p class="section-label center">仕事の生産性アップために</p>
+          <h2 class="section-title center">画面を切り替えずに話すだけ</h2>
+          <p class="section-intro center">
+            どのアプリでも手順は同じ。<strong>カーソル位置で音声テキストを入力するか、選択したテキストを編集する</strong>。<strong>音声まわりの一本</strong>に力を入れ、不要な機能は省くようにしています。
+          </p>
+          <div class="grid-3">
+            <article class="card">
+              <div class="card-icon" aria-hidden="true">◎</div>
+              <h3>主要なアプリに対応しています</h3>
+              <p>Slack、メール、Notion、ターミナル、各種IDE など、文字を打つ場所ならどこでも。カーソル位置に流し込むのも、範囲を選択してから声で直すのも、同じ入力欄の中で完結します。</p>
+            </article>
+            <article class="card">
+              <div class="card-icon" aria-hidden="true">⚡</div>
+              <h3>短く話しても長く話しても</h3>
+              <p>フローティングバーは小さく、録音中も画面を圧迫しにくい構造です。一文ずつでも、まとめて口述でも、処理の待ち時間が気になりにくいよう調整しています。</p>
+            </article>
+            <article class="card">
+              <div class="card-icon" aria-hidden="true">◇</div>
+              <h3>いま開いている画面を自動参照</h3>
+              <p>手元のウィンドウに出ている単語を、文字起こしや校正のヒントにします。</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="developers">
+        <div class="wrap split reverse">
+          <div class="split-text">
+            <p class="section-label">プログラマーやライターなどに最適です</p>
+            <h2 class="section-title">プロンプトもコマンドもそのまま声で</h2>
+            <p class="section-intro">
+              あらかじめ設定した言葉を話すことで、登録したショートカットコマンド操作が可能です。辞書に自分のスタック用語を登録することで、ログ行や API 名が文字起こしで潰れにくくなります。
+            </p>
+            <ul class="features-num features-num--single">
+              <li>
+                <div>
+                  <h3>声がトリガーになるショートカット</h3>
+                  <p>「このフレーズを聞いたらこのキーを送る」と決められます。マクロや送信、エディタのコマンドも、新しいキーバインドを増やさずに実行可能です。</p>
+                </div>
+              </li>
+            </ul>
+          </div>
+          <div class="split-visual">
+            <div class="mock-ui" aria-hidden="true">
+              <span class="prompt"># あなた（音声）</span><br />
+              “insert pytest fixture for async client…”<br /><br />
+              <span class="prompt"># Voxera → エディタ</span><br />
+              <span class="hl">@pytest.fixture</span><br />
+              <span class="hl">async def client():</span><br />
+              &nbsp;&nbsp;...
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="alt">
+        <div class="wrap center">
+          <p class="section-label">使用感</p>
+          <h2 class="section-title">「タイピング量が減った」と実感しやすい</h2>
+          <p class="section-intro">定型的な入力にかかる時間が短くなり、チャットやメールの返信が早くなります。</p>
+          <div class="benefit-trio" role="list">
+            <article class="benefit-trio__card" role="listitem">
+              <div class="benefit-trio__icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                  <path d="M13 2L4 14h7l-1 8 9-12h-6l1-8z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+                </svg>
+              </div>
+              <h3 class="benefit-trio__title">タイムパフォーマンスの最適化</h3>
+              <p class="benefit-trio__body">細かい修正や下書きを声に任せられるぶん、ほかの判断や設計に時間を回せます</p>
+            </article>
+            <article class="benefit-trio__card" role="listitem">
+              <div class="benefit-trio__icon benefit-trio__icon--violet" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                  <path d="M9 11l2 2 4-4" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+                  <rect x="3" y="5" width="18" height="14" rx="2" stroke="currentColor" stroke-width="1.75"/>
+                  <path d="M7 3v4M17 3v4" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+                </svg>
+              </div>
+              <h3 class="benefit-trio__title">自動校正</h3>
+              <p class="benefit-trio__body">自動校正により、誤字脱字や重複した言い回しを防げます</p>
+            </article>
+            <article class="benefit-trio__card" role="listitem">
+              <div class="benefit-trio__icon benefit-trio__icon--amber" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                  <path d="M4 19.5A2.5 2.5 0 016.5 17H20" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+                  <path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+                  <path d="M9 7h6M9 11h4" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+                </svg>
+              </div>
+              <h3 class="benefit-trio__title">用語がブレにくい</h3>
+              <p class="benefit-trio__body">辞書とカスタム指示で、社内用語やトーンをそろえやすくします</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="wrap split">
+          <div class="split-text">
+            <p class="section-label">チャット・メール・メモ</p>
+            <h2 class="section-title">テキストを選択して「こう直して」と話す</h2>
+            <p class="section-intro">
+              段落を選択して音声指示し、まとめて編集するのもよし。ぐちゃっとした一行を <strong>選んでから</strong>「ビジネス向けに」「Slack 向けにもう少し短く」と <strong>声で頼む</strong>のもよし。その場で書き換えが入ります。
+            </p>
+          </div>
+          <div class="split-visual">
+            <img
+              src="assets/voxera-promo-selection-instruction.png"
+              alt="Voxera：テキストを選択して声で指示し、その場で書き換える様子"
+              width="1376"
+              height="768"
+              loading="lazy"
+            />
+          </div>
+        </div>
+      </section>
+
+      <section class="alt voice-outline-section">
+        <div class="wrap split reverse">
+          <div class="split-text">
+            <p class="section-label">たたき台ファースト</p>
+            <h2 class="section-title">白紙に、まず骨子を声で埋める</h2>
+            <p class="section-intro voice-outline-section__lead">
+              仕様や企画では、<strong>本文より先に章立てや箇条書き</strong>が決まることが多いです。その<strong>骨子を、いま開いているドキュメントのカーソル位置へそのまま話して流し込めます</strong>。別メモに書いて貼る往復なしに、一段目の下書きを埋め始められます。
+            </p>
+            <p class="section-intro">
+              推敲や整文はこのあとでよく、<strong>白紙から抜けるまでの時間</strong>を短くできます。Google ログイン時は<strong>クラウド同期された履歴</strong>から、あとで「あの言い回しどう言ったっけ」と拾い直すのも簡単です。
+            </p>
+          </div>
+          <div class="split-visual voice-outline-section__panel">
+            <div class="voice-draft-card">
+              <div class="voice-draft-card__chrome">
+                <span class="voice-draft-card__dots" aria-hidden="true"><span></span><span></span><span></span></span>
+                <span class="voice-draft-card__pill">挿入先 · いまのドキュメント</span>
+              </div>
+              <div class="voice-draft-card__body">
+                <span class="voice-draft-card__label">声で話す構成メモ</span>
+                <p class="voice-draft-card__voice">
+                  料金ページで伝えたい3点——無料と有料の違い、速さと精度、比較表の有無…
+                </p>
+              </div>
+              <div class="voice-draft-card__foot">
+                <span class="voice-draft-card__arrow">→</span>
+                <span class="voice-draft-card__hint">このあと推敲・追記へつなげられるたたき台</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="features">
+        <div class="wrap center">
+          <p class="section-label">特長</p>
+          <h2 class="section-title">Voxera アプリの特長</h2>
+        </div>
+        <div class="wrap features-grid-wrap">
+          <ul class="features-num">
+            <li>
+              <span class="num">01</span>
+              <div>
+                <h3>最高レベルの音声認識</h3>
+                <p>
+                  Whisper large クラスの環境を想定したモデルを、Voxera 経由で利用できます。
+                  <strong>9言語</strong>（EN / JA / ZH / KO / DE / FR / ES / PT / RU）は、音声転写から選択テキストの編集まで、厳しい検証テストに合格しています。
+                </p>
+              </div>
+            </li>
+            <li>
+              <span class="num">02</span>
+              <div>
+                <h3>選択したテキストへの音声指示</h3>
+                <p>
+                  フォーカスしているアプリでテキストを選択し、「こう変えて」と話すとその場でテキストを差し替え。新しく話して足す動きと、選んでから直す動きの両方を、同じ操作系で扱えます。
+                </p>
+              </div>
+            </li>
+            <li>
+              <span class="num">03</span>
+              <div>
+                <h3>ライブ注入</h3>
+                <p>
+                  長い録音中も一定間隔でカーソルへ文字を流し込み、「止めるまで空欄」のストレスを減らします。会議メモや長文の口述、仕様のたたき台など、<strong>いまの入力欄にそのまま溜まっていく</strong>動き向けです。
+                </p>
+              </div>
+            </li>
+            <li>
+              <span class="num">04</span>
+              <div>
+                <h3>多言語ハブ</h3>
+                <p>
+                  話す言語のまま、<strong>貼り先の言語・文体・トーン</strong>まで整えて出力できます。フォーマル／短文／箇条書きなど用途のプリセットから選び、海外メールやクロスロケールのチャットに向けた一文に近づけます。
+                </p>
+              </div>
+            </li>
+            <li>
+              <span class="num">05</span>
+              <div>
+                <h3>カスタム辞書</h3>
+                <p>社名、プロダクト名、略語、コード用語などを登録して、認識結果をブレさせにくくします。</p>
+              </div>
+            </li>
+            <li>
+              <span class="num">06</span>
+              <div>
+                <h3>カスタム指示</h3>
+                <p>文体や禁止事項、出力のルールをあらかじめ決めておけます。メールとチャットでトーンを変えたいとき、<strong>選んだ段落だけ</strong>ルールを当てたいときに効きます。</p>
+              </div>
+            </li>
+            <li>
+              <span class="num">07</span>
+              <div>
+                <h3>Windows 向けに最適化</h3>
+                <p>Windows に馴染むホットキーと UI Automation によるテキスト取得で、カーソル位置への音声転写も、選択したテキストへの操作指示も自然に行えます。</p>
+              </div>
+            </li>
+            <li>
+              <span class="num">08</span>
+              <div>
+                <h3>Google アカウントとクラウド同期</h3>
+                <p>
+                  <strong>Google でログイン</strong>すると、設定・辞書・書き起こし履歴が<strong>アカウントに紐づいてクラウド同期</strong>されます。
+                </p>
+              </div>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="alt outlook-section">
+        <div class="wrap center">
+          <p class="section-label">ローンチを終えて</p>
+          <h2 class="section-title">こんな場面で、じわっと効いてくるはずです</h2>
+          <ul class="outlook-list outlook-list--cards" aria-label="想定しやすい利用シーン">
+            <li>チャットツールで返信が続く日——短い言い換えやトーン調整を、ウィンドウを切り替えずに済ませたいとき。</li>
+            <li>メールやドキュメントで、丁寧語・箇条書きに整えたい下書きを素早く出したいとき。</li>
+            <li>エディタやターミナルで、英語・記号・固有名詞が混じる行を、打鍵より先に声で出したいとき。</li>
+            <li>仕様メモや議事のたたき台を、画面に向かって話しながら一度ダンプしたいとき。</li>
+            <li>
+              選んだ段落だけを「もっと短く」「ビジネス向けに」など<strong>声の指示で差し替え</strong>——コピー＆ペーストの往復を減らしたいとき。
+            </li>
+            <li>
+              <strong>これから</strong>：辞書・画面コンテキスト・認識精度の改善を重ね、より多くの現場の「話した通りに残る」体験に近づけていく予定です。
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="pricing">
+        <div class="wrap center">
+          <p class="section-label">料金</p>
+          <h2 class="section-title">無料で試し、日常的に使っていただけるようなら Pro に</h2>
+          <p class="section-intro">
+            <strong>無料プラン</strong>は Pro と<strong>同じ機能</strong>（カスタム指示、<strong>選択テキストへの音声指示</strong>、画面コンテキスト、辞書800語まで 等）が使えます。違いは利用量のみで、<strong>月1,500ワードまで</strong>。<strong>Pro</strong>は無制限の利用で、月額5米ドル／年額48米ドルです。
+          </p>
+          <figure class="pricing-visual">
+            <img
+              src="assets/voxera-pricing-usd.png"
+              alt="Voxera の料金イメージ（無料プランと Pro プラン、米ドル表記の図）"
+              width="1024"
+              height="571"
+              loading="lazy"
+            />
+          </figure>
+          <p class="pricing-foot pricing-foot--upgrade-btns">
+            <a class="btn btn-primary" href="/upgrade">アップグレード</a>
+          </p>
+          <p class="pricing-foot">
+            次の画面で <strong>Google・Microsoft</strong> のいずれかを選んでサインインし、<br />
+            決済画面でお支払いください。
+          </p>
+          <p class="pricing-foot">上記価格は変更されることがあります。最新の価格はチェックアウト画面をご確認ください。</p>
+        </div>
+      </section>
+
+      <section class="cta-band" id="download">
+        <h2>タイピングより先に声を</h2>
+        <p class="download-lede-active">
+          <strong>Windows 10 / 11</strong>（64bit）向けのデスクトップアプリです。<br />
+          更新内容は <a href="https://github.com/owaso30/Voxera-releases/releases">GitHub の Releases</a> にまとまっています。
+        </p>
+        <div class="download-row">
+          <a
+            class="btn btn-primary"
+            data-download-win
+            href="https://github.com/owaso30/Voxera-releases/releases/download/v1.0.0/Voxera-Setup-1.0.0.exe"
+            >Windows版を入手</a
+          >
+        </div>
+        <p class="download-note">
+          初回ダウンロード時に SmartScreen の警告が表示される場合がありますが、セキュリティ上の問題はありません。<br />
+          <a href="/install-windows">インストール手順（Windows）</a>をご参照ください。
+        </p>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-grid">
+        <div>
+          <h4>製品</h4>
+          <ul>
+            <li><a href="/#product">概要</a></li>
+            <li><a href="/#pricing">料金</a></li>
+            <li><a href="/#download">ダウンロード</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4>リソース</h4>
+          <ul>
+            <li><a href="/faq">FAQ</a></li>
+            <li><a href="/blog/wispr-flow-windows-alternative">ガイド記事</a></li>
+            <li><a href="/contact">お問い合わせ</a></li>
+            <li><a href="/privacy">プライバシー</a></li>
+            <li><a href="https://github.com/owaso30/Voxera-releases/releases">リリース</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4>ご購入</h4>
+          <ul>
+            <li><a href="/upgrade">Pro にアップグレード</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="wrap footer-bottom">
+        <span class="brand-small">
+          <img src="assets/app_icon.png" width="28" height="28" alt="" />
+          © <span id="y"></span> Voxera
+        </span>
+        <span>Windows / Mac 対応</span>
+      </div>
+    </footer>
+    <script src="site-config.js"></script>
+    <script src="download.js"></script>
+    <script src="upgrade-links.js"></script>
+  </body>
+</html>

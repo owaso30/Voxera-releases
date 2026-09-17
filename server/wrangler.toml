@@ -1,0 +1,73 @@
+name = "voxera-api"
+main = "src/index.js"
+compatibility_date = "2024-12-01"
+
+# Web「Upgrade to Pro」→ Google ログイン後の Polar リダイレクト先（/auth/google/web-callback が参照）
+[vars]
+# Microsoft Entra のアプリケーション (クライアント) ID（公開でよい）。Secret よりこちらが確実なことがある。
+# 同名の Workers Secret があると Secret が優先される。client_id=%16 等のときは Secret を削除して [vars] のみにする。
+MICROSOFT_CLIENT_ID = "YOUR_MICROSOFT_CLIENT_ID"
+POLAR_CHECKOUT_URL = "https://buy.polar.sh/polar_cl_sCfpbxHSB58XJGmWmtyrXP5T8CbmrSWwV0SEk2fQzGC"
+# 任意: Pro 商品 UUID（Polar → Products → ⋮ → Copy Product ID）。未設定時は API で Checkout Link / カタログから解決
+POLAR_CHECKOUT_PRODUCT_ID = "7f630535-b8a5-494c-9b62-772d3871793d, fab3c32d-c9a7-42e1-9d5a-f1165f9d67f5"
+# 製品 LP（Polar Customer Session / LP チェックアウトの戻り先）
+VOXERA_LANDING_URL = "https://voxera-voiceapp.com/"
+# 月次利用アラート閾値（仮置き。実トラフィック・コストに合わせて調整。Discord Secret 必須で通知）
+USAGE_MONTHLY_TOKEN_ALERT_THRESHOLD = "1000000"
+USAGE_MONTHLY_GROQ_REQUESTS_ALERT_THRESHOLD = "200000"
+USAGE_MONTHLY_GROQ_SECONDS_ALERT_THRESHOLD = "720000"
+
+# レート上限・429 の数値既定は server/src/constants.js。上書きだけ例:
+# GLOBAL_GROQ_RPM = "1500"
+# RATE_LIMIT_KV_FAIL_OPEN = "false"
+#
+# 運用アラート — secret DISCORD_ALERT_WEBHOOK_URL（429 多発・月次閾値）
+# 429 用（constants と同値のままなら省略可）:
+# ALERT_429_THRESHOLD = "20"
+# ALERT_429_WINDOW_MINUTES = "5"
+# ALERT_WEBHOOK_COOLDOWN_SECONDS = "3600"
+#
+# Upstash Redis（任意）— URL+トークン両方を secret 設定時、Free/Pro/IP/グローバル Groq・OpenAI の分間レートが KV ではなく Redis INCR
+#   npx wrangler secret put UPSTASH_REDIS_REST_URL
+#   npx wrangler secret put UPSTASH_REDIS_REST_TOKEN
+
+[triggers]
+crons = ["0 */6 * * *"]
+
+# KV namespace for license validation caching
+# Create with: npx wrangler kv:namespace create LICENSE_CACHE
+# Then paste the id below（公開スナップショットでは本番 ID を載せていません）
+[[kv_namespaces]]
+binding = "LICENSE_CACHE"
+id = "YOUR_KV_NAMESPACE_ID"
+
+# D1 database for account / sync data
+# Create with:
+#   npx wrangler d1 create voxera
+# And paste the generated database_id below（公開スナップショットでは本番 ID を載せていません）.
+[[d1_databases]]
+binding = "DB"
+database_name = "voxera"
+database_id = "YOUR_D1_DATABASE_ID"
+# マイグレーション: server/migrations/*.sql → d1_migrations テーブルで適用済みを管理
+migrations_dir = "migrations"
+
+# Secrets (set via: npx wrangler secret put <NAME>)
+# - GROQ_API_KEY: Groq API key（単一）
+# - GROQ_API_KEYS: 任意。複数キー（改行・カンマ・空白区切り）。設定時は RPM 分散・429 時フォールバックに利用
+# - OPENAI_API_KEY / OPENAI_API_KEYS: 同上（校正・chat/completions）
+# - APP_TOKEN: App token for free-tier authentication
+# - GOOGLE_CLIENT_ID: OAuth client ID used to verify Google ID tokens
+# - GOOGLE_CLIENT_SECRET: (optional) Use for auth-code exchange if configured
+# - MICROSOFT_CLIENT_ID: Azure アプリ（アプリケーション）ID
+# - MICROSOFT_CLIENT_SECRET: (optional) 機密クライアントでトークン交換に使用
+# - MICROSOFT_TENANT: (optional) 既定 common。単一テナントならテナント ID
+# - POLAR_WEBHOOK_SECRET: Polar webhook signing secret (dashboard)
+# - POLAR_ORGANIZATION_ACCESS_TOKEN: Organization token（Polar で必要スコープを選択）
+#   Upgrade 用 Checkout Session では customers:read / customers:write も必要
+# - POLAR_ORG_SLUG: (optional) fallback https://polar.sh/<slug>/portal (email sign-in)
+# - POLAR_CUSTOMER_PORTAL_URL: (optional) full fallback portal URL (overrides POLAR_ORG_SLUG)
+# [vars] 任意: VOXERA_LANDING_URL, POLAR_CHECKOUT_PRODUCT_ID（複数はカンマ）, POLAR_ORGANIZATION_ID, POLAR_CHECKOUT_LINK_ID
+# - DISCORD_ALERT_WEBHOOK_URL または VOXERA_DISCORD_WEBHOOK_URL: (optional) Discord。429 多発 + 月次閾値
+# - UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN: (optional) レート制限を Redis に
+# - VOXERA_OPS_API_KEY: (optional) GET /ops/usage で D1 api_usage_monthly を HTML/JSON 表示（管理用）

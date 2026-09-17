@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>プライバシーポリシー — Voxera</title>
+    <meta
+      name="description"
+      content="Voxera が音声・テキスト・アカウントデータ、同期、再委託先（Google / Microsoft など OAuth 認証、API 基盤、ML、決済）をどのように扱うか。"
+    />
+    <link rel="canonical" href="https://voxera-voiceapp.com/privacy" />
+    <link rel="alternate" hreflang="ja" href="https://voxera-voiceapp.com/privacy" />
+    <link rel="alternate" hreflang="x-default" href="https://voxera-voiceapp.com/privacy" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Voxera" />
+    <meta property="og:url" content="https://voxera-voiceapp.com/privacy" />
+    <meta property="og:title" content="プライバシーポリシー — Voxera" />
+    <meta
+      property="og:description"
+      content="Voxera デスクトップアプリと公式サイトにおける音声・テキスト・アカウントデータと再委託先（OAuth：Google / Microsoft など）。"
+    />
+    <meta property="og:image" content="https://voxera-voiceapp.com/assets/app_icon.png" />
+    <meta property="og:locale" content="ja_JP" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="プライバシー — Voxera" />
+    <meta name="twitter:description" content="Voxera が音声・テキスト・アカウントデータをどう扱うか。" />
+    <link rel="icon" type="image/png" href="assets/app_icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="site-nav">
+      <div class="wrap inner">
+        <a class="brand" href="/">
+          <img src="assets/app_icon.png" width="36" height="36" alt="" />
+          Voxera
+        </a>
+        <nav aria-label="メイン">
+          <ul class="nav-links">
+            <li><a href="/#product">製品について</a></li>
+            <li><a href="/#developers">開発者の方へ</a></li>
+            <li><a href="/#features">主な特長</a></li>
+            <li><a href="/faq">FAQ</a></li>
+            <li><a href="/contact">お問い合わせ</a></li>
+            <li><a href="/privacy" aria-current="page">プライバシー</a></li>
+          </ul>
+        </nav>
+        <div class="nav-actions">
+          <a class="btn btn-ghost" href="/#pricing">料金</a>
+          <a class="btn btn-primary" href="/#download">ダウンロード</a>
+        </div>
+      </div>
+    </header>
+
+    <main id="top" class="faq-page-main">
+      <section class="privacy-page-section">
+        <div class="wrap privacy-page-wrap">
+          <header class="privacy-page-hero">
+            <p class="section-label">法的情報</p>
+            <h1 class="faq-page-title">プライバシーポリシー</h1>
+            <p class="section-intro faq-page-lede privacy-page-lede">最終更新日：<strong>2026年3月20日</strong></p>
+          </header>
+
+          <article class="privacy-article">
+            <p>
+              本ポリシーは、Voxera デスクトップアプリおよび関連する公式サイトが情報をどのように扱うかを説明するためのものです。透明性のために提供しており、法務上の判断は管轄区域に応じた専門家にご相談ください。
+            </p>
+
+            <h2>適用範囲</h2>
+            <p>
+              <strong>Windows</strong> 上の Voxera クライアントと、静的なマーケティングページ（トップ、FAQ、お問い合わせ、本ポリシー）が対象です。別途ご利用になる第三者のサイトやサービスは各社のポリシーが適用され、本ポリシーの対象外です。
+            </p>
+
+            <h2>お問い合わせ</h2>
+            <p>
+              ご質問、アクセス・訂正・削除のご依頼は
+              <a href="/contact">お問い合わせ</a>
+              からご連絡ください。本人確認のため情報をお願いすることがあります。
+            </p>
+
+            <h2>データの種類</h2>
+            <ul class="privacy-list">
+              <li>
+                <span class="privacy-list__term">音声</span>
+                <span class="privacy-list__desc"
+                  >録音は当サービスが管理する API 経由で <strong>音声認識の再委託先</strong>に送られ、文字起こしのために処理されます。</span
+                >
+              </li>
+              <li>
+                <span class="privacy-list__term">テキスト</span>
+                <span class="privacy-list__desc"
+                  >書き起こし結果や、任意の AI 処理（例：校正、カスタム指示）は API 経由で <strong>言語モデルの再委託先</strong>に送られる場合があります。</span
+                >
+              </li>
+              <li>
+                <span class="privacy-list__term">画面コンテキスト</span>
+                <span class="privacy-list__desc"
+                  >最前面のウィンドウから収集した語が、認識精度向上のため同じ文字起こし経路で送られる <strong>プロンプト</strong>に含まれることがあります。</span
+                >
+              </li>
+              <li>
+                <span class="privacy-list__term">アカウント</span>
+                <span class="privacy-list__desc"
+                  >サインインは OAuth を用いて行い、<strong>Google・Microsoft</strong> などのプロバイダを選べます。サインインする場合、<strong>メールアドレス</strong>およびプロバイダの識別子がバックエンドに保存され、ユーザー記録に紐づきます。</span
+                >
+              </li>
+              <li>
+                <span class="privacy-list__term">同期（サインイン時）</span>
+                <span class="privacy-list__desc"
+                  >サインインして利用する場合、設定・辞書・履歴は<strong>原則として</strong>当サービスのバックエンド（クラウド）に保存され、アカウントに紐づいて同期されます。</span
+                >
+              </li>
+              <li>
+                <span class="privacy-list__term">課金</span>
+                <span class="privacy-list__desc"
+                  >Pro プランの購入は <strong>決済処理業者</strong>が処理します。カード情報および請求データは当該事業者の利用規約とプライバシーポリシーに従います。</span
+                >
+              </li>
+              <li>
+                <span class="privacy-list__term">アップデート</span>
+                <span class="privacy-list__desc"
+                  >アプリは新バージョンの確認のため <strong>公開リリースのエンドポイント</strong>に問い合わせることがあります。</span
+                >
+              </li>
+            </ul>
+
+            <h2>識別子と連絡手段</h2>
+            <p>
+              第三者アカウント（<strong>Google・Microsoft</strong> などの OAuth プロバイダ）でサインインする場合：<strong>メール</strong>およびプロバイダの識別子は本ポリシーに記載のとおりバックエンドに保存されます。マーケティングサイトの
+              <strong>お問い合わせ</strong>ページは、サポート用メールアドレス宛にメールアプリを開きます。お客様から送信されるまで発行元に内容は届きません。メールに含める内容は、送信に使用するメールプロバイダとお客様との関係に依存し、発行元に到達してから対処します。
+            </p>
+
+            <h2>利用目的</h2>
+            <p>
+              文字起こし、テキスト注入、任意の AI 機能、アカウントとプランの管理、サインインユーザー向けの同期、決済処理業者による課金、セキュリティ、法令遵守、サービス改善のために処理します。
+            </p>
+            <p>
+              <strong>法的根拠（参考）：</strong>地域により、契約の履行、正当な利益、同意、または法的義務に基づく処理となる場合があります。個別の状況については専門家にご相談ください。
+            </p>
+
+            <h2>開示</h2>
+            <p>
+              Voxera の運用、法令遵守、適法な要請への対応、生命・安全・権利の保護が必要な場合などに、再委託先とデータを共有することがあります。米国の州法における「販売」の定義の範囲で、現在の事業モデルにおいて個人情報を金銭その他の対価で <strong>販売</strong>することはありません。
+            </p>
+
+            <h2>再委託先</h2>
+            <p>
+              例として：<strong>サインイン</strong>（<strong>Google・Microsoft</strong> などの OAuth プロバイダ）、<strong>ホスティングおよび API 基盤</strong>、<strong>音声認識</strong>および<strong>言語モデル</strong>の処理、<strong>決済</strong>、<strong>メール配信</strong>、<strong>リリースまたはアップデート確認</strong>に用いる事業者があります。具体的なベンダーは変更される場合があり、該当する場合は各社の公開される規約およびプライバシー通知に依存します。
+            </p>
+
+            <h2>Cookie とウェブサイト</h2>
+            <p>
+              当サービスのページはほぼ静的です。日本語ページでは <strong>第三者のフォントサービス</strong>（Google Fonts 等）からフォントを読み込むため、ブラウザが当該プロバイダに標準的な接続データ（例：IP）を送ることがあります。当サービスのページでは、意図としてファーストパーティの広告用 Cookie は使用していません。ブラウザで第三者リクエストや Cookie をブロックすると、レイアウトが変わることがあります。
+            </p>
+
+            <h2>保存期間</h2>
+            <p>
+              サービス運営、法的義務の履行、バックアップの維持に必要な期間のみデータを保持します。技術上または法令上の理由で削除が遅れる場合があります。削除またはエクスポートのご依頼はお問い合わせからご連絡ください。
+            </p>
+
+            <h2>セキュリティ</h2>
+            <p>
+              合理的な技術的・組織的措置（該当する場合の通信の暗号化、アクセス制御など）を講じていますが、いかなるシステムも完全な安全を保証するものではありません。
+            </p>
+
+            <h2>自動化された意思決定</h2>
+            <p>
+              Voxera は、<strong>お客様</strong>が製品を利用するときに音声とテキストを処理します。現在の設計の主目的として、法的またはそれに準ずる重大な効果を生じさせるためだけに完全自動のプロファイリングを行うことはありません。
+            </p>
+
+            <h2>児童</h2>
+            <p>Voxera は13歳未満の児童を主な対象としていません。未成年の利用は保護者の監督のもとで行ってください。</p>
+
+            <h2>国境を越える移転</h2>
+            <p>事業者がお客様の国以外でデータを処理する場合があります。移転は適用法が求める契約上の保護措置などに基づくことがあります。</p>
+
+            <h2>お客様の権利</h2>
+            <p>
+              居住地域によっては、個人データへのアクセス、訂正、削除、処理の制限、エクスポート、特定の処理への異議、同意に基づく処理の撤回、監督当局への苦情の権利などを有する場合があります。権利行使はお問い合わせからご連絡ください。合理的な期間内に対応します。
+            </p>
+
+            <h2>第三者リンク</h2>
+            <p>
+              当サイトはダウンロードページ、有料プランのチェックアウト、その他のサービスへリンクすることがあります。当サービスのページを離れた先は各サービスのプライバシー慣行が適用されます。
+            </p>
+
+            <h2>変更</h2>
+            <p>
+              本ポリシーを更新する場合があり、「最終更新日」を変更します。重要な変更については、本ページまたは実務上可能な範囲でアプリ内など、合理的な方法でお知らせします。
+            </p>
+
+            <p class="faq-page-back">
+              <a href="/">← トップへ</a>
+              ·
+              <a href="/faq">FAQ</a>
+            </p>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-grid">
+        <div>
+          <h4>製品</h4>
+          <ul>
+            <li><a href="/#product">概要</a></li>
+            <li><a href="/#pricing">料金</a></li>
+            <li><a href="/#download">ダウンロード</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4>リソース</h4>
+          <ul>
+            <li><a href="/faq">FAQ</a></li>
+            <li><a href="/contact">お問い合わせ</a></li>
+            <li><a href="/privacy" aria-current="page">プライバシー</a></li>
+            <li><a href="https://github.com/owaso30/Voxera-releases/releases">リリース</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4>ご購入</h4>
+          <ul>
+            <li><a href="/upgrade">Pro にアップグレード</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="wrap footer-bottom">
+        <span class="brand-small">
+          <img src="assets/app_icon.png" width="28" height="28" alt="" />
+          © <span id="y"></span> Voxera
+        </span>
+        <span>Windows / Mac 対応</span>
+      </div>
+    </footer>
+    <script src="site-config.js"></script>
+    <script src="upgrade-links.js"></script>
+  </body>
+</html>

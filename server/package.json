@@ -1,0 +1,18 @@
+{
+  "name": "voxera-api-proxy",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "jose": "^5.9.6"
+  },
+  "scripts": {
+    "dev": "wrangler dev",
+    "db:migrate:local": "wrangler d1 migrations apply voxera --local",
+    "db:migrate:remote": "wrangler d1 migrations apply voxera --remote",
+    "db:migrations:list": "wrangler d1 migrations list voxera --remote",
+    "deploy": "wrangler d1 migrations apply voxera --remote && wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^3.0.0"
+  }
+}
