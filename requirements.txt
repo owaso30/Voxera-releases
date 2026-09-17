@@ -1,0 +1,23 @@
+groq>=1.0.0,<2.0.0
+# httpx: transcribe_pipeline; listed for PyInstaller / frozen bundles
+httpx>=0.27.0,<1.0.0
+sounddevice>=0.5.0,<1.0.0
+pyperclip>=1.11.0,<2.0.0
+numpy>=2.4.0,<3.0.0
+scipy>=1.17.0,<2.0.0
+soundfile>=0.13.0,<1.0.0
+pyinstaller>=6.18.0,<7.0.0
+openai>=2.15.0,<3.0.0
+pytest>=8.0.0,<9.0.0
+Pillow>=11.0.0,<12.0.0
+# Usage quota: CJK word segmentation (not per-character)
+jieba>=0.42.1,<0.43
+tinysegmenter>=0.3,<0.4
+# Dictionary: roman word -> katakana variants for Latin->registered spelling fix (jaconv)
+jaconv>=0.3,<0.4
+# Dictionary: same-reading yomi unification (pykakasi; single registration per reading)
+pykakasi>=2.2,<3
+# Windows: keyboard + pywin32 + pywinauto
+keyboard>=0.13.5,<1.0.0; sys_platform == "win32"
+pywin32>=311; sys_platform == "win32"
+pywinauto>=0.6.9,<1.0.0; sys_platform == "win32"

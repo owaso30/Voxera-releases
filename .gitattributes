@@ -1,0 +1,2 @@
+# Cloudflare Pages など Linux 上の bash で CRLF による失敗を防ぐ
+*.sh text eol=lf

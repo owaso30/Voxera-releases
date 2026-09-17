@@ -1,0 +1,23 @@
+# Cloudflare Pages: https://developers.cloudflare.com/pages/configuration/redirects/
+# 国内向けに日本語のみを公開。ルート(/)が日本語トップ。
+# 正規 URL は拡張子なし（/faq 等）。/faq → /faq.html のような逆方向ルールは追加しない（ループの原因）。
+# 重要: /index.html → / の 301 は書かない。Pages が / と index.html を相互解決するため ERR_TOO_MANY_REDIRECTS になる。
+
+# .html 付き URL → 拡張子なしの正規 URL（Cloudflare の 308 と併用可。301 で明示）
+/faq.html              https://voxera-voiceapp.com/faq  301
+/contact.html          https://voxera-voiceapp.com/contact  301
+/privacy.html          https://voxera-voiceapp.com/privacy  301
+/upgrade.html          https://voxera-voiceapp.com/upgrade  301
+/install-windows.html  https://voxera-voiceapp.com/install-windows  301
+/blog/wispr-flow-windows-alternative.html  https://voxera-voiceapp.com/blog/wispr-flow-windows-alternative  301
+
+# 旧 /ja/ 配下（過去にインデックス済み）→ 拡張子なしの正規 URL へ 301
+/ja                       https://voxera-voiceapp.com/  301
+/ja/                      https://voxera-voiceapp.com/  301
+/ja/index.html            https://voxera-voiceapp.com/  301
+/ja/faq.html              https://voxera-voiceapp.com/faq  301
+/ja/contact.html          https://voxera-voiceapp.com/contact  301
+/ja/privacy.html          https://voxera-voiceapp.com/privacy  301
+/ja/upgrade.html          https://voxera-voiceapp.com/upgrade  301
+/ja/install-windows.html  https://voxera-voiceapp.com/install-windows  301
+/ja/*                     https://voxera-voiceapp.com/:splat  301

@@ -1,0 +1,6 @@
+# 正規ホスト: https://voxera-voiceapp.com/（www なし・/ja/ なし・拡張子なし）
+# http / www / index.html / 旧 /ja/ は 301 で正規 URL へ集約済み（_redirects と Cloudflare ルール）
+User-agent: *
+Allow: /
+
+Sitemap: https://voxera-voiceapp.com/sitemap.xml

@@ -1,0 +1,22 @@
+{
+  "name": "voxera",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build && tsc -p desktop-electron/tsconfig.json && node desktop-electron/scripts/copy_electron_dist_assets.cjs",
+    "preview": "vite preview",
+    "electron:dev": "npm run dev --prefix desktop-electron",
+    "electron:build": "npm run build --prefix desktop-electron",
+    "electron:dist:win": "npm run dist:win --prefix desktop-electron",
+    "electron:dist:mac": "npm run dist:mac --prefix desktop-electron",
+    "build:windows-installer": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build_windows_installer.ps1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.17",
+    "rcedit": "^5.0.2",
+    "typescript": "~5.7.2",
+    "vite": "^6.0.3"
+  }
+}

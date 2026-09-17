@@ -1,0 +1,114 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+build/
+installer/output/
+packaging/msix/partner-identity.json
+# 旧 MakeAppx 手順の残骸。フォルダが残っていれば削除してよい
+packaging/msix/_layout/
+packaging/msix/_output/
+# packaging assets 生成時の一時同期先
+landing/assets/appx/
+*.egg
+
+# Node.js
+node_modules/
+server/.wrangler/
+
+# ビルド成果（PyInstaller / Electron Inno 用エンジン同梱パス、ローカル検証用）
+/target/
+# Electron / electron-builder（tsc 出力 + appx 等）
+desktop-electron/dist/
+desktop-electron/release/
+
+# Virtual Environment
+venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+
+# PyInstaller
+# Note: *.spec files are tracked, but build artifacts are ignored
+*.manifest
+*.spec.bak
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.project
+.pydevproject
+.settings/
+
+# OS
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+Desktop.ini
+
+# Logs
+*.log
+*.log.*
+
+# Temporary files
+*.tmp
+*.temp
+*.bak
+*.cache
+# 誤ってリポジトリ直下に作られたフォルダ名（Windows の %TEMP% とは別物）
+%TEMP%/
+
+# Testing
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.tox/
+.hypothesis/
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# Code signing (リーフ証明書/秘密鍵は YubiKey 内。中間 CA のみ追跡)
+certs/*
+!certs/README.md
+!certs/SSL_COM_CODE_SIGNING_INTERMEDIATE_CA_*.crt
+
+# Audio files (if generated during development)
+*.wav
+*.mp3
+*.flac
+*.ogg
+!data/**/*.wav
+!data/**/*.mp3
+
+# User data (runtime)
+data/account.json
+data/session.json
+data/history.json
+data/license.json
+data/usage.json
+
+# Model files (if downloaded locally)
+*.bin
+*.pt
+*.pth
+*.onnx
+models/
+!data/models/

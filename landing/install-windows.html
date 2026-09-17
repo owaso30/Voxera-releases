@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Voxera のインストール方法（Windows）｜SmartScreen 警告の対処 - 音声入力アプリ Voxera</title>
+    <meta
+      name="description"
+      content="Windows 版 Voxera のインストール手順。Microsoft Edge で SmartScreen の警告が出たときの「実行」手順と、セットアップ画面の進め方をわかりやすく解説します。日本語で話して英語メールも書けるデスクトップ音声入力アプリ。"
+    />
+    <link rel="canonical" href="https://voxera-voiceapp.com/install-windows" />
+    <link rel="alternate" hreflang="ja" href="https://voxera-voiceapp.com/install-windows" />
+    <link rel="alternate" hreflang="x-default" href="https://voxera-voiceapp.com/install-windows" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Voxera" />
+    <meta property="og:url" content="https://voxera-voiceapp.com/install-windows" />
+    <meta property="og:title" content="Windows に Voxera をインストール" />
+    <meta
+      property="og:description"
+      content="Edge のダウンロード警告と Inno Setup の画面操作手順（日本語ページ）。"
+    />
+    <meta property="og:image" content="https://voxera-voiceapp.com/assets/app_icon.png" />
+    <meta property="og:locale" content="ja_JP" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <meta name="twitter:card" content="summary" />
+    <link rel="icon" type="image/png" href="assets/app_icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="site-nav">
+      <div class="wrap inner">
+        <a class="brand" href="/">
+          <img src="assets/app_icon.png" width="36" height="36" alt="" />
+          Voxera
+        </a>
+        <nav aria-label="メイン">
+          <ul class="nav-links">
+            <li><a href="/#product">製品について</a></li>
+            <li><a href="/#developers">開発者の方へ</a></li>
+            <li><a href="/#features">主な特長</a></li>
+            <li><a href="/faq">FAQ</a></li>
+            <li><a href="/contact">お問い合わせ</a></li>
+            <li><a href="/privacy">プライバシー</a></li>
+          </ul>
+        </nav>
+        <div class="nav-actions">
+          <a class="btn btn-ghost" href="/#pricing">料金</a>
+          <a class="btn btn-primary" href="/#download">ダウンロード</a>
+        </div>
+      </div>
+    </header>
+
+    <main id="top" class="install-guide-page-main">
+      <section class="install-guide-section">
+        <div class="wrap install-guide-wrap">
+          <header class="install-guide-hero">
+            <p class="section-label">Windows</p>
+            <h1 class="faq-page-title">Windows 版のインストール手順</h1>
+            <p class="section-intro faq-page-lede">
+              <strong>Microsoft Edge</strong> で警告が表示された場合の操作と、その後のセットアップ画面の流れです。インストーラーは
+              <a href="https://github.com/owaso30/Voxera-releases/releases/latest">公式の最新リリース</a>
+              から取得したものに限って実行してください。
+            </p>
+          </header>
+
+          <ol class="install-guide-steps">
+            <li class="install-guide-step">
+              <h2 class="install-guide-step-title">ダウンロードしたファイルを保持する（Edge / SmartScreen）</h2>
+              <p>
+                「一般的にダウンロードされていない」などの表示がある場合は、ブラウザ<strong>右上のダウンロード</strong>一覧で、該当ファイルの横にある
+                <strong>⋯</strong>（<strong>その他のオプション</strong>）を押してメニューを開きます。つづいて<strong>縦長のウインドウ</strong>（詳細な警告文が表示されるパネル）が開くので、その中で
+                <strong>削除</strong>ボタンの横の ▼ から「<strong>保持する</strong>」を選ぶか、メニューに応じて <strong>保存</strong>（Keep）を選び、ファイルが削除されないようにしてください。
+              </p>
+              <figure class="install-guide-figure">
+                <img
+                  src="assets/install/voxera-install-01b-edge-menu-keep.png"
+                  width="560"
+                  height="400"
+                  loading="lazy"
+                  alt="Edge 右上のダウンロード一覧で、ファイル名の横のその他のオプション（⋯）を押す例。"
+                />
+                <figcaption class="install-guide-caption">1. 右上のダウンロード → ファイル横の ⋯</figcaption>
+              </figure>
+              <figure class="install-guide-figure">
+                <img
+                  src="assets/install/voxera-install-01a-edge-dropdown-keep.png"
+                  width="560"
+                  height="400"
+                  loading="lazy"
+                  alt="縦長の警告パネルで、削除の横のメニューから保持するを選ぶ例。"
+                />
+                <figcaption class="install-guide-caption">2. 縦長のウインドウ → 削除の横の ▼ → 保持する</figcaption>
+              </figure>
+            </li>
+            <li class="install-guide-step">
+              <h2 class="install-guide-step-title">インストールの対象を選ぶ</h2>
+              <p>
+                通常は <strong>自分のためにのみインストール（推奨）</strong> を選びます（次の画面の既定はユーザー配下のフォルダーになります）。管理者承認のうえ<strong>すべてのユーザー向け</strong>を選ぶ場合は、既定のインストール先は
+                <strong>Program Files</strong> 配下（例: <code>C:\Program Files\Voxera</code>）になるのが通常で、ユーザー単体インストールとは別の場所です。
+              </p>
+              <figure class="install-guide-figure">
+                <img
+                  src="assets/install/voxera-install-02-install-mode.png"
+                  width="560"
+                  height="400"
+                  loading="lazy"
+                  alt="セットアップでインストールモードを選ぶ画面。"
+                />
+              </figure>
+            </li>
+            <li class="install-guide-step">
+              <h2 class="install-guide-step-title">インストール先を確認する</h2>
+              <p>
+                前の画面で選んだモードにより既定パスが変わります。<strong>自分のためにのみ</strong>なら <code>%LocalAppData%\Programs\Voxera</code> など、<strong>すべてのユーザー向け</strong>なら
+                <code>%ProgramFiles%\Voxera</code> などが提示されます。問題なければ<strong>次へ</strong>、変更する場合は<strong>参照</strong>から選びます。
+              </p>
+              <figure class="install-guide-figure">
+                <img
+                  src="assets/install/voxera-install-03-destination.png"
+                  width="560"
+                  height="400"
+                  loading="lazy"
+                  alt="インストール先フォルダーの画面で次へが強調されている例。"
+                />
+              </figure>
+            </li>
+            <li class="install-guide-step">
+              <h2 class="install-guide-step-title">追加のタスク（任意）</h2>
+              <p>デスクトップにショートカットを作る場合はチェックを入れ、<strong>次へ</strong>を押します。</p>
+              <figure class="install-guide-figure">
+                <img
+                  src="assets/install/voxera-install-04-additional-tasks.png"
+                  width="560"
+                  height="400"
+                  loading="lazy"
+                  alt="追加タスクでデスクトップショート作成のチェックと次へ。"
+                />
+              </figure>
+            </li>
+            <li class="install-guide-step">
+              <h2 class="install-guide-step-title">インストールを開始する</h2>
+              <p>内容を確認し、<strong>インストール</strong>を押します。</p>
+              <figure class="install-guide-figure">
+                <img
+                  src="assets/install/voxera-install-05-ready-install.png"
+                  width="560"
+                  height="400"
+                  loading="lazy"
+                  alt="インストールの準備が完了した画面でインストールボタンが強調されている例。"
+                />
+              </figure>
+            </li>
+            <li class="install-guide-step">
+              <h2 class="install-guide-step-title">セットアップの完了</h2>
+              <p>すぐに起動する場合は <strong>Voxera を起動</strong> にチェックが入っていることを確認し、<strong>完了</strong>を押します。</p>
+              <figure class="install-guide-figure">
+                <img
+                  src="assets/install/voxera-install-06-finish.png"
+                  width="560"
+                  height="400"
+                  loading="lazy"
+                  alt="セットアップ完了画面で Voxera を起動にチェックと完了ボタン。"
+                />
+              </figure>
+            </li>
+          </ol>
+
+          <p class="contact-back faq-page-back">
+            <a href="/faq#faq-smartscreen-ja">FAQ（SmartScreen）に戻る</a>
+            ·
+            <a href="/">トップへ</a>
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-grid">
+        <div>
+          <h4>製品</h4>
+          <ul>
+            <li><a href="/#product">概要</a></li>
+            <li><a href="/#pricing">料金</a></li>
+            <li><a href="/#download">ダウンロード</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4>リソース</h4>
+          <ul>
+            <li><a href="/faq">FAQ</a></li>
+            <li><a href="/contact">お問い合わせ</a></li>
+            <li><a href="/privacy">プライバシー</a></li>
+            <li><a href="https://github.com/owaso30/Voxera-releases/releases">リリース</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4>ご購入</h4>
+          <ul>
+            <li><a href="/upgrade">Pro にアップグレード</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="wrap footer-bottom">
+        <span class="brand-small">
+          <img src="assets/app_icon.png" width="28" height="28" alt="" />
+          © <span id="y"></span> Voxera
+        </span>
+        <span>Windows / Mac 対応</span>
+      </div>
+    </footer>
+    <script src="site-config.js"></script>
+  </body>
+</html>
