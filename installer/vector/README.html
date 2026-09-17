@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Voxera（ボクセラ）利用者向け説明書</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --text: #1a1a1a;
+        --muted: #555;
+        --border: #ddd;
+        --accent: #2563eb;
+        --bg: #fff;
+        --section: #f7f8fa;
+      }
+      body {
+        font-family: "Segoe UI", "Yu Gothic UI", "Meiryo", sans-serif;
+        line-height: 1.7;
+        color: var(--text);
+        background: var(--bg);
+        max-width: 52rem;
+        margin: 0 auto;
+        padding: 1.5rem 1.25rem 3rem;
+      }
+      h1 {
+        font-size: 1.5rem;
+        margin: 0 0 0.25rem;
+      }
+      .meta {
+        color: var(--muted);
+        margin: 0 0 1.5rem;
+        font-size: 0.95rem;
+      }
+      h2 {
+        font-size: 1.1rem;
+        margin: 2rem 0 0.75rem;
+        padding-bottom: 0.35rem;
+        border-bottom: 2px solid var(--accent);
+      }
+      section {
+        background: var(--section);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 1rem 1.15rem;
+        margin-top: 0.5rem;
+      }
+      ul, ol {
+        margin: 0.5rem 0 0;
+        padding-left: 1.35rem;
+      }
+      li + li {
+        margin-top: 0.35rem;
+      }
+      a {
+        color: var(--accent);
+      }
+      code {
+        background: #eef2f7;
+        padding: 0.1em 0.35em;
+        border-radius: 4px;
+        font-size: 0.92em;
+      }
+      .footer {
+        margin-top: 2.5rem;
+        padding-top: 1rem;
+        border-top: 1px solid var(--border);
+        color: var(--muted);
+        font-size: 0.9rem;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Voxera（ボクセラ）利用者向け説明書</h1>
+    <p class="meta">バージョン 1.0.0　｜　Windows 10 / 11（64bit）向けデスクトップ音声入力アプリ</p>
+
+    <h2>ソフトの概要</h2>
+    <section>
+      <p>
+        Voxera（ボクセラ）は、ホットキーで録音し、話した内容を文字起こし・AI 整形したうえで、いまフォーカスしている入力欄へ直接挿入する音声入力アプリです。
+      </p>
+      <p><strong>主な機能</strong></p>
+      <ul>
+        <li>カーソル位置への音声転写（メール、チャット、IDE など）</li>
+        <li>選択テキストへの音声指示（「短く」「フォーマルに」など）</li>
+        <li>ライブ注入（長文を録音しながら逐次追記）</li>
+        <li>多言語ハブ（日本語で話し、英語メール・Slack 向け文体に整形）</li>
+        <li>文字起こし 9 言語、辞書 800 語、カスタム指示、AI 校正</li>
+        <li>フローティングバーとシステムトレイ</li>
+      </ul>
+      <p><strong>料金</strong></p>
+      <ul>
+        <li>無料プラン：月 1,500 ワードまで（機能は Pro と同じ）</li>
+        <li>Pro プラン：無制限（月額 5 米ドル／年額 48 米ドル。最新は公式サイト参照）</li>
+      </ul>
+      <p>
+        公式サイト：<a href="https://voxera-voiceapp.com/">https://voxera-voiceapp.com/</a><br />
+        よくある質問：<a href="https://voxera-voiceapp.com/faq">https://voxera-voiceapp.com/faq</a>
+      </p>
+    </section>
+
+    <h2>作者への連絡先</h2>
+    <section>
+      <ul>
+        <li>開発者名：Voxera</li>
+        <li>メール：<a href="mailto:contact@voxera-voiceapp.com">contact@voxera-voiceapp.com</a></li>
+        <li>お問い合わせページ：<a href="https://voxera-voiceapp.com/contact">https://voxera-voiceapp.com/contact</a></li>
+      </ul>
+      <p>不具合報告の際は、アプリのバージョン、OS、再現手順をお書きください。掲示板は設けておりません。</p>
+    </section>
+
+    <h2>取り扱い種別</h2>
+    <section>
+      <p><strong>フリーソフト（機能制限付き）</strong></p>
+      <p>
+        無料でダウンロード・利用できます。Pro プラン（無制限）は公式サイト経由のサブスクリプションのみで、Vector レジ等の送金サービスは使用しておりません。
+      </p>
+    </section>
+
+    <h2>動作環境</h2>
+    <section>
+      <ul>
+        <li>OS：Windows 10 / 11（64bit）</li>
+        <li>機種：IBM PC 互換機（x64）</li>
+        <li>マイク（内蔵または外付け）</li>
+        <li>インターネット接続（音声認識・AI 校正に必須）</li>
+        <li>Google または Microsoft アカウント（初回サインインに必要）</li>
+      </ul>
+      <p>別途インストールが必要なソフトはありません（ランタイム等はインストーラに同梱）。</p>
+    </section>
+
+    <h2>インストール方法</h2>
+    <section>
+      <ol>
+        <li>アーカイブ内の <code>Voxera-Setup-1.0.0.exe</code> を実行します。</li>
+        <li>セットアップウィザードの指示に従います（通常は「自分のためにのみインストール」を推奨）。</li>
+        <li>インストール完了後、Voxera を起動します。</li>
+        <li>初回起動時に Google または Microsoft アカウントでサインインします。</li>
+      </ol>
+      <p>
+        SmartScreen 警告が出た場合の詳しい手順：
+        <a href="https://voxera-voiceapp.com/install-windows">https://voxera-voiceapp.com/install-windows</a>
+      </p>
+    </section>
+
+    <h2>アンインストール方法</h2>
+    <section>
+      <ol>
+        <li><strong>設定 → アプリ → インストールされているアプリ</strong> から「Voxera」を選びアンインストール</li>
+        <li>またはスタートメニューの「Voxera」フォルダ内の <strong>Uninstall Voxera</strong> を実行</li>
+      </ol>
+      <p>
+        ローカルデータを手動削除する場合は <code>%AppData%\Voxera</code> フォルダ（存在する場合）を削除してください。クラウド上の設定・辞書はアカウントに紐づいたまま残ります。
+      </p>
+    </section>
+
+    <h2>シェアウェアに関する事項</h2>
+    <section>
+      <p>
+        本ソフトはシェアウェアではありません。有料の Pro プランは任意であり、
+        <a href="https://voxera-voiceapp.com/upgrade">https://voxera-voiceapp.com/upgrade</a>
+        からお申し込みください。
+      </p>
+    </section>
+
+    <h2>免責・注意事項</h2>
+    <section>
+      <ul>
+        <li>利用にはインターネット接続が必要です。</li>
+        <li>音声データはクラウドの音声認識・AI サービスへ送信されます（<a href="https://voxera-voiceapp.com/privacy">プライバシーポリシー</a>参照）。</li>
+        <li>本ソフトは現状有姿で提供されます。</li>
+      </ul>
+    </section>
+
+    <p class="footer">Copyright &copy; Voxera. All rights reserved.　最終更新：2026年6月</p>
+  </body>
+</html>
