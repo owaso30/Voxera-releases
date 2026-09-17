@@ -54,6 +54,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "..\desktop-electron\release\win-unpacked\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "vector\README.txt"; DestDir: "{app}\docs"; Flags: ignoreversion
+Source: "vector\README.html"; DestDir: "{app}\docs"; Flags: ignoreversion isreadme
 
 [Icons]
 Name: "{autoprograms}\{#MyShortcutName}"; Filename: "{app}\{#MyAppExeName}"

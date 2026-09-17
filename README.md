@@ -71,8 +71,8 @@ Cloudflare Worker (voxera-api)
 | `landing/` | 製品ランディングページ |
 | `docs/` | ビルド・リリース・運用・プライバシー |
 | `tests/` | pytest |
-| `installer/` | Inno Setup 定義 |
-| `scripts/` | インストーラビルド・署名 |
+| `installer/` | Inno Setup 定義（`vector/` は Vector.co.jp 掲載用の説明書） |
+| `scripts/` | インストーラビルド・署名・Vector パッケージ作成 |
 
 開発者向けのファイルマップは [`CLAUDE.md`](CLAUDE.md) にもあります。
 
