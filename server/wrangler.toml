@@ -44,7 +44,7 @@ id = "YOUR_KV_NAMESPACE_ID"
 # D1 database for account / sync data
 # Create with:
 #   npx wrangler d1 create voxera
-# And paste the generated database_id below（公開スナップショットでは本番 ID を載せていません）.
+# And paste the generated database_id below（公開スナップショットでは本番 ID を載せていません）。
 [[d1_databases]]
 binding = "DB"
 database_name = "voxera"

@@ -13,12 +13,6 @@ import threading
 import time
 
 from core.audio import AudioRecorder
-from core.proofreader import (
-    proofread_adds_ungrounded_insertions,
-    proofread_looks_like_assistant_refusal,
-    proofread_too_divergent_from_transcript,
-    text_proofreader,
-)
 from core.dictionary import dictionary_manager
 from core.injector import inject_text
 from core.license import license_manager
@@ -26,9 +20,80 @@ from core.word_count import count_words
 from core.sentence_split import choose_live_injection_emit_cut
 from core.settings import settings_manager
 from core.transcriber import Transcriber
-from core.transcript_lang_match import transcript_script_matches_for_live_inject
 
 logger = logging.getLogger(__name__)
+
+# 接続部の重複照合では句読点と空白の差を無視する。
+_LIVE_OVERLAP_IGNORE = frozenset(" \t\n\r　、。．,.!?！？・")
+# 「は」「の」など短い一致では削らない。
+_LIVE_OVERLAP_MIN_CHARS = 4
+_LIVE_OVERLAP_LONG_CHARS = 8
+_LIVE_SENTENCE_END = frozenset("。．.!?！？")
+
+
+def _live_overlap_key(text: str) -> tuple[str, list[int]]:
+    """照合用文字列と、各文字の直後にあたる原文 exclusive index。"""
+    chars: list[str] = []
+    ends: list[int] = []
+    for i, ch in enumerate(text or ""):
+        if ch in _LIVE_OVERLAP_IGNORE:
+            continue
+        chars.append(ch)
+        ends.append(i + 1)
+    return "".join(chars), ends
+
+
+def _overlap_starts_on_boundary(previous: str, prev_key_len: int, overlap: int) -> bool:
+    """一致部分が前回文の文頭、または文末句点の直後から始まっているか。"""
+    if overlap <= 0 or prev_key_len < overlap:
+        return False
+    _key, ends = _live_overlap_key(previous)
+    start_key = prev_key_len - overlap
+    if start_key <= 0:
+        return True
+    start_orig = ends[start_key - 1]
+    before = (previous or "")[:start_orig].rstrip()
+    return bool(before) and before[-1] in _LIVE_SENTENCE_END
+
+
+def strip_repeated_live_prefix(previous: str, incoming: str) -> str:
+    """既注入末尾と次回先頭の重複を除く。短い助詞の一致では削らない。"""
+    prev = previous or ""
+    inc = incoming or ""
+    if not inc.strip():
+        return ""
+    if not prev.strip():
+        return inc
+
+    prev_key, _prev_ends = _live_overlap_key(prev)
+    inc_key, inc_ends = _live_overlap_key(inc)
+    if not prev_key or not inc_key:
+        return inc
+
+    best = 0
+    limit = min(len(prev_key), len(inc_key))
+    for k in range(limit, _LIVE_OVERLAP_MIN_CHARS - 1, -1):
+        if prev_key.endswith(inc_key[:k]):
+            best = k
+            break
+    if best < _LIVE_OVERLAP_MIN_CHARS:
+        return inc
+
+    cut = inc_ends[best - 1]
+    matched = inc[:cut]
+    ends_on_punct = any(ch in _LIVE_SENTENCE_END for ch in matched)
+    safe = (
+        best >= _LIVE_OVERLAP_LONG_CHARS
+        or ends_on_punct
+        or _overlap_starts_on_boundary(prev, len(prev_key), best)
+        or best == len(inc_key)
+    )
+    if not safe:
+        return inc
+
+    while cut < len(inc) and inc[cut] in _LIVE_OVERLAP_IGNORE:
+        cut += 1
+    return inc[cut:].lstrip()
 
 
 class LiveIntervalInjector:
@@ -56,6 +121,7 @@ class LiveIntervalInjector:
         self._stop = threading.Event()
         self._warned_license = False
         self._emitted = False
+        self._emitted_text = ""
         self._emit_lock = threading.Lock()
 
     @property
@@ -63,10 +129,16 @@ class LiveIntervalInjector:
         """いずれかの文グループを注入済みなら True（残り無音のみの停止時に no_audio を抑止）。"""
         return self._emitted
 
+    @property
+    def emitted_text(self) -> str:
+        """これまでに注入した本文。停止後の残り転写との接続重複除去に使う。"""
+        return self._emitted_text
+
     def start(self) -> None:
         self._stop.clear()
         self._warned_license = False
         self._emitted = False
+        self._emitted_text = ""
         self._thread = threading.Thread(
             target=self._run,
             daemon=True,
@@ -108,6 +180,7 @@ class LiveIntervalInjector:
         with self._emit_lock:
             prefix = "\n" if self._emitted else ""
             self._emitted = True
+            self._emitted_text = (self._emitted_text + prefix + t).strip()
         inject_text(prefix + t)
         return False
 
@@ -142,19 +215,10 @@ class LiveIntervalInjector:
                 voice = self._tr.transcribe(
                     audio, screen_context_words=self._screen_words,
                 )
-                proofread = None
-
                 voice = (voice or "").strip()
                 if not voice:
                     self._rec.pop_prefix_samples(take)
                     continue
-
-                if proofread and proofread_looks_like_assistant_refusal(voice, proofread):
-                    proofread = None
-                if proofread and proofread_too_divergent_from_transcript(voice, proofread):
-                    proofread = None
-                if proofread and proofread_adds_ungrounded_insertions(voice, proofread):
-                    proofread = None
 
                 L = int(take)
                 min_char = int(len(voice) * (self._interval_samples / max(L, 1)))
@@ -188,27 +252,14 @@ class LiveIntervalInjector:
                     time.sleep(0.08)
                     continue
 
-                lang_code = settings_manager.get_language_code()
-                if proofread and len(proofread) == len(voice):
-                    ps = proofread[:cut].strip()
-                    if (
-                        ps
-                        and emit_raw
-                        and transcript_script_matches_for_live_inject(lang_code, emit_raw)
-                        and not transcript_script_matches_for_live_inject(lang_code, ps)
-                    ):
-                        emit_show = emit_raw
-                        logger.debug(
-                            "Live inject: preferring raw transcript over pipeline "
-                            "proofread (script mismatch vs language=%s)",
-                            lang_code,
-                        )
-                    else:
-                        emit_show = ps or emit_raw
-                else:
-                    emit_show = emit_raw
-
-                emit_show = dictionary_manager.apply(emit_show)
+                emit_show = dictionary_manager.apply(emit_raw)
+                emit_show = strip_repeated_live_prefix(self._emitted_text, emit_show)
+                if not emit_show.strip():
+                    popped = self._rec.pop_prefix_samples(consumed)
+                    if popped is None:
+                        logger.warning("Live inject: pop_prefix_samples failed")
+                        break
+                    continue
 
                 if self._emit(emit_show):
                     break

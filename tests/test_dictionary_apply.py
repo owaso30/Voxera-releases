@@ -148,6 +148,19 @@ def test_apply_strips_only_prompt_adjacent_dict_echo():
     assert m.apply("A、B、C。") == "A"
 
 
+def test_apply_standalone_slash_utterance_becomes_single_slash():
+    from core.dictionary import spoken_slash_symbol
+
+    m = DictionaryManager()
+    for src in ("すらっしゅ", "スラッシュ", "スラッシュ。", "すらっしゅ。", "／", "/", "slash", "Slash"):
+        assert spoken_slash_symbol(src) == "/"
+        assert m.apply(src) == "/"
+    assert spoken_slash_symbol("//") is None
+    assert m.apply("//") == "//"
+    assert m.apply("スラッシュで区切る") == "スラッシュで区切る"
+    assert m.apply("パス/ファイル") == "パス/ファイル"
+
+
 def test_apply_keeps_nonadjacent_dict_list_or_sentence():
     m = DictionaryManager()
     m.recognition_words = ["PySide6", "Blazor"]

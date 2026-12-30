@@ -11,4 +11,4 @@ window.VOXERA_DOWNLOADS_ENABLED = true;
 window.VOXERA_UPGRADE_PRO_ENABLED = true;
 
 /** Optional: pin Windows URL and skip GitHub resolution. */
-window.VOXERA_DOWNLOAD_WIN_URL = "https://github.com/owaso30/Voxera-releases/releases/download/v1.0.0/Voxera-Setup-1.0.0.exe";
+window.VOXERA_DOWNLOAD_WIN_URL = "https://github.com/owaso30/Voxera-releases/releases/download/v1.1.0/Voxera-Setup-1.1.0.exe";

@@ -5,7 +5,7 @@
 ## 1. 前提
 
 - Node.js / npm
-- Python 3.10+
+- Python 3.11+
 - Inno Setup 6
 
 初回のみ:

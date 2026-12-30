@@ -238,6 +238,43 @@ def _restore_numeric_placeholders(text: str, masks: list[str]) -> str:
     return t
 
 
+_JA_PREFECTURE = r'(?:北海道|東京都|京都府|大阪府|[一-龥]{2,3}県)'
+_JA_STREET_NUMBER = r'[0-9０-９]+(?:[-－−ー][0-9０-９]+)+'
+_JA_OTHER_PREFECTURE = r'(?:北海道|東京都|京都府|大阪府|[一-龥]{2,3}県)'
+
+
+def _normalize_ja_street_number(raw: str) -> str:
+    s = unicodedata.normalize('NFKC', raw or '')
+    return s.replace('ー', '-').replace('−', '-')
+
+
+def _cleanup_ja_address_punctuation(text: str) -> str:
+    """住所の途中読点と、番地末尾の句点を除く。一般文の句読点は触らない。"""
+    t = text or ''
+    if not t:
+        return t
+    if not re.search(_JA_PREFECTURE, t):
+        return t
+    if not re.search(r'[市区町村]', t):
+        return t
+    if not re.search(_JA_STREET_NUMBER, t):
+        return t
+    t = re.sub(
+        rf'([都道府県])、(?!{_JA_OTHER_PREFECTURE})(?=[^\s、。．.]{{1,12}}[市区町村郡])',
+        r'\1',
+        t,
+    )
+    t = re.sub(
+        rf'([市区町村])、(?!{_JA_OTHER_PREFECTURE})(?=[\u4e00-\u9fff0-9０-９])',
+        r'\1',
+        t,
+    )
+    t = re.sub(r'、(?=[0-9０-９]+[-－−ー][0-9０-９])', '', t)
+    t = re.sub(_JA_STREET_NUMBER, lambda m: _normalize_ja_street_number(m.group(0)), t)
+    t = re.sub(rf'({_JA_STREET_NUMBER}|[0-9]+(?:-[0-9]+)+)[。．.]+$', r'\1', t)
+    return t
+
+
 def _normalize_punct_ja(text: str) -> str:
     """日本語: ASCII , . を読点・句点へ。数値・連続ピリオド（…）は保護。"""
     if not text:
@@ -705,7 +742,8 @@ class TextProofreader:
         if lang == 'ja':
             text = _ja_reflow_instruct_punctuation(text)
             text = _ja_normalize_question_ending(text)
-            return TextProofreader._fix_ending(text)
+            text = TextProofreader._fix_ending(text)
+            return _cleanup_ja_address_punctuation(text)
         if lang == 'zh':
             text = _zh_normalize_question_ending(text)
             return TextProofreader._fix_punctuation_zh(text)
@@ -716,7 +754,8 @@ class TextProofreader:
             if re.search(r'[\u3040-\u309F\u30A0-\u30FF]', text):
                 text = _ja_reflow_instruct_punctuation(text)
                 text = _ja_normalize_question_ending(text)
-                return TextProofreader._fix_ending(text)
+                text = TextProofreader._fix_ending(text)
+                return _cleanup_ja_address_punctuation(text)
             if re.search(r'[\uAC00-\uD7AF]', text):
                 text = _ko_normalize_question_ending(text)
                 return TextProofreader._fix_punctuation_ko(text)

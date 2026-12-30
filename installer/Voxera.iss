@@ -5,7 +5,7 @@
 ; Version: keep in sync with core/updater.py APP_VERSION before shipping.
 
 #define MyAppName "Voxera"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.1.0"
 #define MyAppPublisher "Voxera"
 #define MyAppURL "https://github.com/owaso30/Voxera-releases"
 #define MyAppExeName "Voxera.exe"

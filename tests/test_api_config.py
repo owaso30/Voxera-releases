@@ -1,6 +1,3 @@
-from unittest.mock import patch
-
-
 class TestGetGroqConfig:
     def test_always_returns_proxy_config(self):
         from core.api_config import get_groq_config

@@ -18,6 +18,14 @@ function el<K extends keyof HTMLElementTagNameMap>(
 
 const root = document.getElementById("float-root")!;
 root.innerHTML = "";
+const stack = el("div", "float-stack");
+Object.assign(stack.style, {
+  display: "flex",
+  flexDirection: "column",
+  alignItems: "stretch",
+  gap: "4px",
+  width: `${BAR_W}px`,
+});
 const bar = el("div", "float-bar");
 bar.style.setProperty("-webkit-app-region", "drag");
 Object.assign(bar.style, {
@@ -76,7 +84,9 @@ meter.style.display = "none";
 const mctx = meter.getContext("2d")!;
 
 bar.append(dot, textWrap, meter);
-root.append(bar);
+
+stack.append(bar);
+root.append(stack);
 
 let phase: "hidden" | "idle" | "recording" | "processing" | "ready" | "warning" = "hidden";
 let hideTimer: number | undefined;

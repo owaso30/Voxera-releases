@@ -21,44 +21,46 @@ import {
   mkdirSync,
   promises as fsp,
   readFileSync,
-  unlinkSync,
-  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { EngineIpc } from "./engine_ipc";
+import {
+  ensureStartupEnabledByDefaultWindows,
+  isStartupLaunch,
+} from "./windows_startup";
 
 type JsonMap = Record<string, unknown>;
 
-const MAIN_LABEL = "main";
-const FLOAT_LABEL = "float";
 const MAIN_TITLE = "Voxera";
 const FLOAT_TITLE = "Voxera (bar)";
 const APP_BUNDLE_ID = "com.voxera.desktop";
-const STARTUP_HIDDEN_ARG = "--start-hidden";
-/** Run キー登録済み判定（v1 と分離：旧実装では Electron API のみでこのファイルが無い場合がある） */
-// 既存ユーザーにも初期化を再適用するため、マーカー世代を更新する。
-const STARTUP_RUN_MARKER = "startup-run-voxera-v2.flag";
-const LEGACY_STARTUP_MARKER = "startup-default-v1.flag";
-const WIN_RUN_KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-const WIN_STARTUP_APPROVED_RUN_KEY =
-  "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run";
-const WIN_RUN_VALUE_VOXERA = "Voxera";
-const WIN_RUN_VALUE_ELECTRON = "Electron";
 
 /** `src/float_main.ts` の寸法と揃える */
 const FLOAT_W = 278;
 const FLOAT_H = 54;
 const FLOAT_BOTTOM_MARGIN = 20;
+let floatWinW = FLOAT_W;
+let floatWinH = FLOAT_H;
 
 function getFloatWindowPosition(): { x: number; y: number } {
   const { workArea } = screen.getPrimaryDisplay();
-  const x = Math.round(workArea.x + (workArea.width - FLOAT_W) / 2);
+  const x = Math.round(workArea.x + (workArea.width - floatWinW) / 2);
   const y = Math.round(
-    workArea.y + workArea.height - FLOAT_H - FLOAT_BOTTOM_MARGIN,
+    workArea.y + workArea.height - floatWinH - FLOAT_BOTTOM_MARGIN,
   );
   return { x, y };
+}
+
+function applyFloatWindowSize(width: number, height: number): void {
+  const w = Math.max(FLOAT_W, Math.min(420, Math.round(width)));
+  const h = Math.max(FLOAT_H, Math.min(140, Math.round(height)));
+  floatWinW = w;
+  floatWinH = h;
+  if (!floatWindow || floatWindow.isDestroyed()) return;
+  const pos = getFloatWindowPosition();
+  floatWindow.setBounds({ x: pos.x, y: pos.y, width: w, height: h });
 }
 
 let mainWindow: BrowserWindow | null = null;
@@ -113,127 +115,6 @@ function writeStartupErrorLog(title: string, body: string): string {
     /* ログも書けない場合は諦め */
   }
   return logPath;
-}
-
-function isStartupLaunch(): boolean {
-  if (process.argv.includes(STARTUP_HIDDEN_ARG)) return true;
-  try {
-    return !!app.getLoginItemSettings().wasOpenedAtLogin;
-  } catch {
-    return false;
-  }
-}
-
-function ensureStartupEnabledByDefaultWindows(): void {
-  if (process.platform !== "win32" || !app.isPackaged) return;
-  // 毎回：Run の "Electron" 残骸のみ削除（Voxera 行は触らない）
-  cleanupLegacyElectronStartupEntry();
-
-  const userData = app.getPath("userData");
-  const marker = path.join(userData, STARTUP_RUN_MARKER);
-  if (!existsSync(marker)) {
-    // 初回は Run キー登録 + StartupApproved の Voxera を消して既定 ON に戻す
-    registerWindowsStartupRunKey();
-    enableVoxeraStartupApprovedState();
-    try {
-      writeFileSync(marker, `${new Date().toISOString()}\n`, "utf8");
-    } catch {
-      /* ignore */
-    }
-  }
-  try {
-    const legacy = path.join(userData, LEGACY_STARTUP_MARKER);
-    if (existsSync(legacy)) {
-      unlinkSync(legacy);
-    }
-  } catch {
-    /* ignore */
-  }
-}
-
-function startupCommand(): string {
-  // reg.exe に渡すコマンドライン（起動時はウィンドウを出さず常駐）
-  return `"${process.execPath}" ${STARTUP_HIDDEN_ARG}`;
-}
-
-function registerWindowsStartupRunKey(): void {
-  if (process.platform !== "win32" || !app.isPackaged) return;
-  try {
-    execFileSync(
-      "reg.exe",
-      ["add", WIN_RUN_KEY, "/v", WIN_RUN_VALUE_VOXERA, "/t", "REG_SZ", "/d", startupCommand(), "/f"],
-      { windowsHide: true, stdio: "ignore" },
-    );
-  } catch (e) {
-    console.warn("failed to add startup run key", e);
-  }
-}
-
-function cleanupLegacyElectronStartupEntry(): void {
-  if (process.platform !== "win32") return;
-  try {
-    execFileSync("reg.exe", ["delete", WIN_RUN_KEY, "/v", WIN_RUN_VALUE_ELECTRON, "/f"], {
-      windowsHide: true,
-      stdio: "ignore",
-    });
-  } catch {
-    /* ignore if missing */
-  }
-  try {
-    execFileSync(
-      "reg.exe",
-      ["delete", WIN_STARTUP_APPROVED_RUN_KEY, "/v", WIN_RUN_VALUE_ELECTRON, "/f"],
-      {
-        windowsHide: true,
-        stdio: "ignore",
-      },
-    );
-  } catch {
-    /* ignore if missing */
-  }
-}
-
-function clearVoxeraStartupApprovedState(): void {
-  if (process.platform !== "win32") return;
-  try {
-    execFileSync(
-      "reg.exe",
-      ["delete", WIN_STARTUP_APPROVED_RUN_KEY, "/v", WIN_RUN_VALUE_VOXERA, "/f"],
-      {
-        windowsHide: true,
-        stdio: "ignore",
-      },
-    );
-  } catch {
-    /* ignore if missing */
-  }
-}
-
-function enableVoxeraStartupApprovedState(): void {
-  if (process.platform !== "win32") return;
-  try {
-    // Windows StartupApproved: 02... は有効状態
-    execFileSync(
-      "reg.exe",
-      [
-        "add",
-        WIN_STARTUP_APPROVED_RUN_KEY,
-        "/v",
-        WIN_RUN_VALUE_VOXERA,
-        "/t",
-        "REG_BINARY",
-        "/d",
-        "020000000000000000000000",
-        "/f",
-      ],
-      {
-        windowsHide: true,
-        stdio: "ignore",
-      },
-    );
-  } catch {
-    /* ignore */
-  }
 }
 
 /** `app\landing\assets\` と `resources\` 直下（extraResources 同梱）の両方を探す */
@@ -655,8 +536,8 @@ async function createFloatWindow(): Promise<BrowserWindow> {
     title: FLOAT_TITLE,
     x: pos.x,
     y: pos.y,
-    width: FLOAT_W,
-    height: FLOAT_H,
+    width: floatWinW,
+    height: floatWinH,
     frame: false,
     transparent: true,
     alwaysOnTop: true,
@@ -916,6 +797,15 @@ ipcMain.handle(
       case "show_float_window":
         showFloatWithoutFocus();
         return null;
+      case "set_float_window_size": {
+        const w = Number(args?.width ?? FLOAT_W);
+        const h = Number(args?.height ?? FLOAT_H);
+        applyFloatWindowSize(
+          Number.isFinite(w) ? w : FLOAT_W,
+          Number.isFinite(h) ? h : FLOAT_H,
+        );
+        return null;
+      }
       case "navigate_main":
         await ensureMainWindow();
         bringMain(String(args?.route ?? "settings"));

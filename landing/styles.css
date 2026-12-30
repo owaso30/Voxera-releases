@@ -558,6 +558,37 @@ html[lang="ja"] .hero-title__line--subtitle {
   }
 }
 
+/* v1.1.0 highlight, immediately under the hero */
+.whats-new {
+  padding: clamp(2.25rem, 5vw, 3.5rem) 0;
+  background: linear-gradient(180deg, rgba(240, 253, 244, 0.55) 0%, var(--bg) 100%);
+  border-bottom: 1px solid var(--border);
+}
+
+.whats-new .section-intro {
+  max-width: 38rem;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.whats-new__grid {
+  display: grid;
+  gap: clamp(0.9rem, 2vw, 1.25rem);
+  margin-top: clamp(1.35rem, 3vw, 2rem);
+}
+
+.whats-new__more {
+  margin: clamp(1.15rem, 2.5vw, 1.6rem) 0 0;
+  text-align: center;
+  font-size: 0.95rem;
+}
+
+@media (min-width: 860px) {
+  .whats-new__grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 /* Section rhythm */
 section {
   padding: var(--section-y) 0;

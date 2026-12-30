@@ -7,7 +7,9 @@
   - Windows: UI Automation (UIA) — COM vtable 直接呼び出し（フォーカス要素）
   - フォールバック: クリップボード経由 (Ctrl+C)
 """
+import ctypes
 import logging
+import traceback as _tb
 import pyperclip
 import time
 from core.platform import send_key
@@ -18,8 +20,6 @@ logger = logging.getLogger(__name__)
 class InjectionError(Exception):
     """クリップボード経由の貼り付けやキー送信が失敗したとき（他プロセスのブロック等）。"""
 
-
-import ctypes
 
 # ---------------------------------------------------------------------------
 # 定数
@@ -81,9 +81,6 @@ def _modifiers_released() -> bool:
 #   IUIAutomationTextRange   — vtable[5]  = CompareEndpoints, [12] = GetText
 #   IUIAutomationTextRangeArray — vtable[3] = get_Length, [4] = GetElement
 # ===========================================================================
-
-import traceback as _tb
-
 
 class _GUID(ctypes.Structure):
     _fields_ = [

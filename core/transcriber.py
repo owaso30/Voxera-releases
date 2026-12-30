@@ -45,6 +45,17 @@ def _get_pipeline_httpx_client():
 
 # 音量が小さすぎる音声を正規化する際の目標ピーク値
 _NORMALIZE_PEAK = 0.3
+_MAX_FULL_PROMPT_CHARS = 420
+
+
+def _finalize_whisper_prompt(prompt: str) -> str:
+    """制御文字を除き、Whisper / Worker 向けに prompt を短く保つ。"""
+    p = strip_utf16_surrogates(prompt or "")
+    p = "".join(ch for ch in p if ch in "\n\t" or (ord(ch) >= 32 and ord(ch) != 127))
+    p = p.strip()
+    if len(p) > _MAX_FULL_PROMPT_CHARS:
+        p = p[:_MAX_FULL_PROMPT_CHARS].rstrip()
+    return p
 
 
 class Transcriber:
@@ -149,10 +160,12 @@ class Transcriber:
         base = strip_utf16_surrogates(self._build_prompt(screen_context_words))
         bias = whisper_language_bias_line(self.language)
         if not bias:
-            return base
-        if not base:
-            return bias
-        return f"{bias}\n{base}"
+            prompt = base
+        elif not base:
+            prompt = bias
+        else:
+            prompt = f"{bias}\n{base}"
+        return _finalize_whisper_prompt(prompt)
 
     # ---------------------------------------------------------------------------
     # 転写 API
@@ -263,7 +276,6 @@ class Transcriber:
             client = _get_pipeline_httpx_client()
             max_attempts = 5
             base_delay = 1.0
-            last_exc: Exception | None = None
             for attempt in range(max_attempts):
                 resp = client.post(
                     url,
@@ -282,8 +294,7 @@ class Transcriber:
                         continue
                 try:
                     resp.raise_for_status()
-                except httpx.HTTPStatusError as e:
-                    last_exc = e
+                except httpx.HTTPStatusError:
                     break
                 result = resp.json()
                 raw_text = (result.get('text') or '').strip()

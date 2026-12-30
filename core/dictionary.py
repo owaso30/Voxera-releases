@@ -253,6 +253,38 @@ def _get_kakasi():
     return _load_kakasi()
 
 
+_SLASH_TRAIL_CHARS = "。．.、，,！!？?…・ 　"
+_SLASH_READINGS = frozenset({"すらっしゅ", "すらっしゅー"})
+
+
+def spoken_slash_symbol(text: str) -> str | None:
+    """単独発話のスラッシュを半角 '/' にする。文中の語や '//' はそのまま。"""
+    raw = unicodedata.normalize("NFKC", text or "").strip()
+    if not raw:
+        return None
+    core = raw
+    while core and core[-1] in _SLASH_TRAIL_CHARS:
+        core = core[:-1].rstrip()
+    if not core:
+        return None
+    if core == "/":
+        return "/"
+    if core.lower() == "slash":
+        return "/"
+    reading = _ja_hiragana_reading(core)
+    if not reading:
+        try:
+            import jaconv
+
+            reading = jaconv.kata2hira(core)
+        except Exception:
+            reading = core
+    reading = unicodedata.normalize("NFKC", reading or "")
+    if reading in _SLASH_READINGS:
+        return "/"
+    return None
+
+
 @lru_cache(maxsize=16384)
 def _ja_hiragana_reading(s: str) -> str:
     """pykakasi でひらがな読みに正規化（空＝失敗・非和文）。"""
@@ -610,13 +642,22 @@ class DictionaryManager:
         """
         rw = list(self._effective_recognition_words())
         screen_extra: list[str] = []
-        seen = set(rw)
-        if self.screen_context_enabled and screen_words:
-            for w in screen_words:
-                w = (w or "").strip()
-                if w and len(w) >= 2 and w not in seen:  # 1文字は除外
-                    screen_extra.append(w)
-                    seen.add(w)
+        if self.screen_context_enabled:
+            try:
+                from core.stt_prompt_hints import merge_prompt_hint_words
+
+                screen_extra = merge_prompt_hint_words(
+                    screen_words,
+                    dictionary_words=rw,
+                )
+            except Exception:
+                seen = set(rw)
+                if screen_words:
+                    for w in screen_words:
+                        w = (w or "").strip()
+                        if w and len(w) >= 2 and w not in seen:
+                            screen_extra.append(w)
+                            seen.add(w)
         words = _stable_sort_words_for_whisper_prompt(
             rw,
         ) + _stable_sort_words_for_whisper_prompt(screen_extra)
@@ -667,6 +708,9 @@ class DictionaryManager:
         if not text:
             return text
         text = unicodedata.normalize("NFKC", text)
+        slash = spoken_slash_symbol(text)
+        if slash is not None:
+            return slash
         # 1) 任意の誤転写→正表記
         pairs = sorted(
             self.phrase_replacements.items(),

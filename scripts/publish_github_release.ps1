@@ -1,4 +1,4 @@
-# Create a GitHub Release on Voxera-releases with release notes only (no binary assets).
+﻿# Create a GitHub Release on Voxera-releases with release notes only (no binary assets).
 # Windows ビルド（PyInstaller + Inno）は配布アセット生成としてローカル / CI で実行。
 #
 # Prerequisite: gh auth. Version must match core/updater.py, desktop-electron/package.json, installer/Voxera.iss.
@@ -77,9 +77,26 @@ if ($Draft) {
     $releaseArgs += "--draft"
 }
 
+# gh は未作成リリースで stderr に "release not found" を出し、終了コード 1 を返す。
+# Windows PowerShell 5.1 では $ErrorActionPreference = Stop のとき、この stderr が
+# NativeCommandError になり、2>$null でもスクリプト全体が止まる。存在確認だけ Continue にする。
+function Test-GhReleaseExists {
+    param(
+        [Parameter(Mandatory = $true)][string]$Tag,
+        [Parameter(Mandatory = $true)][string]$RepoName
+    )
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        $null = & gh release view $Tag --repo $RepoName --json tagName 2>&1
+        return ($LASTEXITCODE -eq 0)
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
+}
+
 # HTTP 422 "Release.tag_name already exists" — create は失敗するので、既存なら本文だけ差し替える
-& gh release view $tag --repo $Repo 2>$null | Out-Null
-if ($LASTEXITCODE -eq 0) {
+if (Test-GhReleaseExists -Tag $tag -RepoName $Repo) {
     Write-Host "Release $tag already exists on $Repo; updating notes only..." -ForegroundColor Yellow
     # --draft は新規 create のみ。既存リリースを誤って下書きに落とさないよう edit では付けない
     & gh release edit $tag --repo $Repo --notes-file $nf

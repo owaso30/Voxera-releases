@@ -35,7 +35,7 @@ def current_quota_period(anchor_day: int, today: date) -> tuple[date, date]:
     anchor_day: 毎月の区切り日（1–31）。サインアップ日・課金日・解約日などから決まる。
     """
     ad = max(1, min(31, int(anchor_day)))
-    y, m, d = today.year, today.month, today.day
+    y, m = today.year, today.month
     candidate = nth_day_in_month(y, m, ad)
     if today >= candidate:
         period_start = candidate

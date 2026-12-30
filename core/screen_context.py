@@ -14,13 +14,39 @@ logger = logging.getLogger(__name__)
 _MAX_WORDS = 100
 
 
+def get_foreground_window_title() -> str:
+    try:
+        import win32gui
+
+        hwnd = win32gui.GetForegroundWindow()
+        if hwnd:
+            return str(win32gui.GetWindowText(hwnd) or "")
+    except Exception:
+        pass
+    return ""
+
+
 def get_screen_context_words() -> list[str]:
     """アクティブウィンドウから表示テキストを取得し、単語リストを返す。"""
     try:
-        return _get_windows_screen_context()
+        words = _get_windows_screen_context()
     except Exception as e:
         logger.debug("Screen context error: %s", e)
-    return []
+        words = []
+    try:
+        from core.stt_prompt_hints import app_kind_hint_words, sanitize_hint_word
+
+        extra = app_kind_hint_words(get_foreground_window_title())
+        cleaned: list[str] = []
+        seen: set[str] = set()
+        for w in list(words) + extra:
+            s = sanitize_hint_word(w)
+            if s and s not in seen:
+                seen.add(s)
+                cleaned.append(s)
+        return cleaned[:_MAX_WORDS]
+    except Exception:
+        return list(words)[:_MAX_WORDS]
 
 
 def _get_windows_screen_context() -> list[str]:

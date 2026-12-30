@@ -1,7 +1,7 @@
 {
   "name": "voxera",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,6 @@
     "electron:dev": "npm run dev --prefix desktop-electron",
     "electron:build": "npm run build --prefix desktop-electron",
     "electron:dist:win": "npm run dist:win --prefix desktop-electron",
-    "electron:dist:mac": "npm run dist:mac --prefix desktop-electron",
     "build:windows-installer": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build_windows_installer.ps1"
   },
   "devDependencies": {

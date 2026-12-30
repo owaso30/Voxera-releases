@@ -1,6 +1,6 @@
 from unittest.mock import patch
 
-from core.settings import SettingsManager, SETTINGS_FILE, SUPPORTED_LANGUAGES
+from core.settings import SettingsManager, SUPPORTED_LANGUAGES
 
 
 def test_default_settings_when_no_file_exists(tmp_path):

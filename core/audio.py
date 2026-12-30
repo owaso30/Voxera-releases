@@ -4,6 +4,7 @@
 マイクからの音声録音を管理し、リアルタイムで音声データを収集する。
 VAD（音声活動検出）と無音タイムアウトによる自動停止にも対応する。
 """
+import logging
 import sounddevice as sd
 import numpy as np
 import threading
@@ -12,6 +13,8 @@ import math
 from typing import Callable
 
 from scipy import signal as scipy_signal
+
+logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # レベルメーター用の定数
@@ -74,7 +77,13 @@ class AudioRecorder:
     # ---------------------------------------------------------------------------
 
     def callback(self, indata, frames, time, status):
-        chunk = self._resample_block_to_target(self._to_mono_float(indata))
+        # Bluetooth 切断やオーバーフローは status に出る。コールバック例外でストリームを落とさない。
+        if status:
+            logger.debug("audio callback status: %s", status)
+        try:
+            chunk = self._resample_block_to_target(self._to_mono_float(indata))
+        except Exception:
+            return
         should_update = False
         with self.lock:
             if self.is_recording:
@@ -85,6 +94,8 @@ class AudioRecorder:
             return
 
         try:
+            if chunk.size == 0:
+                return
             rms = float(np.sqrt(np.mean(np.square(chunk))))
 
             # --- レベルメーター更新（VAD 未満はほぼ 0 に近づける）---
@@ -150,14 +161,15 @@ class AudioRecorder:
         return dict(sd.query_devices(device, 'input'))
 
     def _sample_rates_to_try(self, device: int | None) -> list[int]:
-        """16k → 44.1k / 48k → デバイス既定の順で試す（WASAPI でよくある組み合わせ）。"""
+        """16k → 44.1k / 48k → デバイス既定 → 8k の順で試す（WASAPI / Bluetooth HFP）。"""
         try:
             info = self._input_device_info(device)
             dsr = int(round(float(info.get('default_samplerate') or 48000)))
         except Exception:
             dsr = 48000
         out: list[int] = []
-        for r in (self.sample_rate, 44100, 48000, dsr):
+        # 16k → 44.1/48k → デバイス既定 → Bluetooth HFP で多い 8k
+        for r in (self.sample_rate, 44100, 48000, dsr, 8000):
             if r > 0 and r not in out:
                 out.append(r)
         return out or [self.sample_rate]
@@ -239,7 +251,7 @@ class AudioRecorder:
                         self._stream_sample_rate = int(stream_sr)
                         self._stream_input_channels = int(stream_ch)
                         return
-                    except sd.PortAudioError as e:
+                    except Exception as e:
                         last_err = e
                         self._close_stream_safely()
 

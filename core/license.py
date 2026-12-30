@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from datetime import date
 from typing import Any
@@ -58,6 +59,9 @@ class LicenseManager:
         self._valid = False
         self._words_used = 0
         self._chars_month = ''
+        self._usage_push_lock = threading.Lock()
+        self._usage_push_pending = False
+        self._usage_push_running = False
         self._refresh_plan_from_account()
         self.sync_quota_from_account()
         self._reset_usage_period_if_needed()
@@ -153,16 +157,49 @@ class LicenseManager:
             'chars_quota_period_start': self._data.get('chars_quota_period_start'),
             'quota_day_of_month': self._data.get('quota_day_of_month'),
         })
+        self._enqueue_usage_push()
+
+    def _enqueue_usage_push(self) -> None:
+        """クラウド利用量 PUT は注入を待たせない。失敗はログのみ。"""
         try:
             from core.account import account_manager
-            from core.sync import sync_manager
 
-            if account_manager.is_logged_in:
-                ok, msg = sync_manager.push_usage(self._usage_payload())
-                if not ok:
-                    logger.debug('Failed to push usage to cloud: %s', msg)
+            if not account_manager.is_logged_in:
+                return
         except Exception as e:  # noqa: BLE001
             logger.debug('Usage cloud sync error: %s', e)
+            return
+
+        start_worker = False
+        with self._usage_push_lock:
+            self._usage_push_pending = True
+            if not self._usage_push_running:
+                self._usage_push_running = True
+                start_worker = True
+        if start_worker:
+            threading.Thread(
+                target=self._usage_push_loop,
+                daemon=True,
+                name='vox-usage-push',
+            ).start()
+
+    def _usage_push_loop(self) -> None:
+        while True:
+            with self._usage_push_lock:
+                if not self._usage_push_pending:
+                    self._usage_push_running = False
+                    return
+                self._usage_push_pending = False
+            try:
+                from core.account import account_manager
+                from core.sync import sync_manager
+
+                if account_manager.is_logged_in:
+                    ok, msg = sync_manager.push_usage(self._usage_payload())
+                    if not ok:
+                        logger.debug('Failed to push usage to cloud: %s', msg)
+            except Exception as e:  # noqa: BLE001
+                logger.debug('Usage cloud sync error: %s', e)
 
     def get_usage_snapshot(self) -> dict[str, Any]:
         """設定画面表示・IPC 用。"""

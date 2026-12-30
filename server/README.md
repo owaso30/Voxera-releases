@@ -4,7 +4,13 @@
 
 | パス | 役割 |
 |------|------|
-| `src/index.js` | Worker エントリ（ルーティング・ハンドラ） |
+| `src/index.js` | Worker エントリ（fetch / scheduled のルーティング） |
+| `src/http.js` | JSON / HTML レスポンス補助 |
+| `src/users.js` | セッションと D1 users |
+| `src/auth.js` | Google / Microsoft OAuth |
+| `src/billing.js` | Polar webhook / portal / checkout |
+| `src/sync_handlers.js` | `/sync/*` の D1 ハンドラ |
+| `src/proxy.js` | 転写・校正・chat 中継、レート制限、ops |
 | `src/alerts.js` | Discord Webhook への運用通知のみ |
 | `src/constants.js` | パス・CORS・レート上限・Polar イベント集合など共有定数 |
 | `migrations/*.sql` | D1 スキーマ（`wrangler d1 migrations apply` で適用） |
@@ -16,7 +22,7 @@
 
 ## Groq / OpenAI プロキシ（スケール・不正対策）
 
-転写・パイプライン・`chat/completions` 中継は **`server/src/index.js`** で次を実施します。
+転写・パイプライン・`chat/completions` 中継は **`server/src/proxy.js`**（ルーティングは `server/src/index.js`）で次を実施します。
 
 - **複数 API キー**: `GROQ_API_KEYS` / `OPENAI_API_KEYS` シークレット（**改行・カンマ・空白区切り**）。未設定時は従来どおり `GROQ_API_KEY` / `OPENAI_API_KEY` の単一キー。リクエストは `rateSeed`（ログイン時は user id、Free は IP）のハッシュでキーに寄せ、**429 時は別キーへ最大 1 回ローテーション**しつつ **指数バックオフで最大 5 試行**（`constants.js` の `UPSTREAM_*`）。
 - **グローバル上限**: 既定は **`src/constants.js`** の `GLOBAL_*_RPM_DEFAULT`。上書きするだけ **`[vars] GLOBAL_GROQ_RPM` / `GLOBAL_OPENAI_RPM`**（**分あたり・全ユーザー合算**）。`0` 以下で無効。パイプラインは Groq は受信時、OpenAI は校正実行直前にのみ OpenAI 用カウンタを消費。

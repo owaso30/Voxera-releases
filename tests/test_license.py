@@ -75,6 +75,36 @@ class TestUsageTracking:
         assert fresh_manager.can_use_words(500) is True
         assert fresh_manager.can_use_words(501) is False
 
+    def test_record_usage_words_does_not_wait_for_cloud_push(self, fresh_manager, monkeypatch):
+        import time
+
+        started = []
+
+        def slow_push(_payload):
+            started.append(True)
+            time.sleep(0.4)
+            return True, "ok"
+
+        monkeypatch.setattr(account_manager, "_session_token", "sess", raising=False)
+        monkeypatch.setattr(
+            account_manager,
+            "_account",
+            AccountInfo(user_id="u", email="e", plan_type="free"),
+            raising=False,
+        )
+        monkeypatch.setattr("core.sync.sync_manager.push_usage", slow_push)
+
+        t0 = time.perf_counter()
+        fresh_manager.record_usage_words(10)
+        elapsed = time.perf_counter() - t0
+        assert fresh_manager.words_used == 10
+        assert fresh_manager.can_use_words(1490) is True
+        assert elapsed < 0.2
+        deadline = time.time() + 2.0
+        while not started and time.time() < deadline:
+            time.sleep(0.01)
+        assert started
+
 
 class TestPlanResolutionFromAccount:
     def test_plan_reflects_account_manager(self, fresh_manager):

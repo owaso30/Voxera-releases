@@ -66,7 +66,7 @@ class LLMClient:
         if not self._client:
             return False, "Client not initialized"
         try:
-            response = self._client.chat.completions.create(
+            self._client.chat.completions.create(
                 model=self.model,
                 messages=[{"role": "user", "content": "hi"}],
                 max_tokens=1,

@@ -8,6 +8,8 @@ from core.settings import settings_manager
 logger = logging.getLogger(__name__)
 
 _GROQ_TIMEOUT = 45.0
+_groq_fallback_client = None
+_groq_fallback_key: tuple[str, str] | None = None
 
 # 設定キー multilingual_register と対応（UI は neutral / casual / academic / bullets の 4 種）
 REGISTER_INSTRUCTIONS: dict[str, str] = {
@@ -116,6 +118,22 @@ def _call_openai_compatible(
     return (response.choices[0].message.content or "").strip()
 
 
+def _get_groq_fallback_client(api_key: str, base_url: str):
+    """Groq フォールバック用クライアントをキーが変わるまで再利用する。"""
+    global _groq_fallback_client, _groq_fallback_key
+    cache_key = (api_key, base_url)
+    if _groq_fallback_client is not None and _groq_fallback_key == cache_key:
+        return _groq_fallback_client
+    from groq import Groq
+
+    kwargs: dict = {"api_key": api_key, "timeout": _GROQ_TIMEOUT}
+    if base_url:
+        kwargs["base_url"] = base_url
+    _groq_fallback_client = Groq(**kwargs)
+    _groq_fallback_key = cache_key
+    return _groq_fallback_client
+
+
 def compose_output(transcript: str, *, rewrite: bool = False) -> tuple[str, bool]:
     """転写を出力言語・体裁に合わせて書き起こす。成功時 (text, True)、失敗時 (原文に近い整形, False)。"""
     raw = (transcript or "").strip()
@@ -156,12 +174,7 @@ def compose_output(transcript: str, *, rewrite: bool = False) -> tuple[str, bool
     api_key, base_url = get_groq_config()
     if api_key:
         try:
-            from groq import Groq
-
-            kwargs: dict = {"api_key": api_key, "timeout": _GROQ_TIMEOUT}
-            if base_url:
-                kwargs["base_url"] = base_url
-            groq = Groq(**kwargs)
+            groq = _get_groq_fallback_client(api_key, base_url or "")
             text = _call_openai_compatible(
                 groq,
                 PROXY_LLM_MODEL,

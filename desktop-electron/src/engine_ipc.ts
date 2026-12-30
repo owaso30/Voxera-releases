@@ -88,7 +88,7 @@ export class EngineIpc {
     if (!this.child) return;
     const ch = this.child;
     this.child = null;
-    for (const [id, p] of this.pending) {
+    for (const p of this.pending.values()) {
       clearTimeout(p.timer);
       p.reject(new Error("engine stopped"));
     }
