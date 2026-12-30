@@ -1276,6 +1276,22 @@ select.input-block {
   line-height: 1.45;
 }
 
+.spc-updates-status {
+  margin: 0;
+  min-height: 1.45em;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.spc-updates-status.is-error {
+  color: #fecaca;
+}
+
+.spc-updates-status[hidden] {
+  display: none;
+}
+
 /* === Update check button with built-in progress bar ===
  * `.btn--progress` モードに入ると、ボタン背景が左から右へ塗りつぶされ、
  * ラベル自体に「Downloading… 35% (48.4 / 139.0 MB)」を表示する（補助行は使わない）。

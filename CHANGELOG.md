@@ -4,6 +4,15 @@ Voxera の変更点を記録します。公開リリースは [Voxera-releases](
 
 **公開リリース本文の言語: 日本語のみ**。利用者向けの文章を `release-notes/vX.Y.Z.md` に書き、`publish_github_release.ps1 -NotesFile` で掲載します。内部メモは [`docs/RELEASE_NOTES_ja.md`](docs/RELEASE_NOTES_ja.md)。
 
+## [1.1.1](https://github.com/owaso30/Voxera-releases/releases/tag/v1.1.1) — 2026-12-31
+
+### 改善
+- **アプリ内アップデートの進捗表示** — ダウンロードから再起動準備までの状態を表示するようにしました。
+- **英字を含む日本語文の IME 変換** — `API` / `Python` や `VS Code` のように英字間へ半角スペースが入る文でも、途中確定せず OS 標準 IME で変換できるようにしました。
+
+### 不具合修正
+- **「一人」「二人」を含む文の貼り付けフォールバック** — これらの語を含む文が不要に貼り付けへ戻る問題を修正しました。
+
 ## [1.1.0](https://github.com/owaso30/Voxera-releases/releases/tag/v1.1.0) — 2026-12-30
 
 ### 新機能（日本語変換精度の向上）

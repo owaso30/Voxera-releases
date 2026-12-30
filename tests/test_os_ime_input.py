@@ -40,9 +40,45 @@ def test_hira_to_romaji_empty_and_katakana():
 
 
 def test_latin_mixed_needs_fallback():
+    from core.os_ime_input import (
+        has_latin_japanese_mix,
+        prepare_mixed_ime_segments,
+        split_latin_japanese_segments,
+    )
+
+    # 純ローマ字経路は英字混在を受け付けない。混在は専用経路で扱う。
     assert needs_paste_fallback("hello です") is True
     assert needs_paste_fallback("回答です") is False
     assert prepare_romaji_keys("Voice入力") is None
+    assert has_latin_japanese_mix("hello です") is True
+    assert has_latin_japanese_mix("回答です") is False
+    assert split_latin_japanese_segments("APIを確認します") == [
+        ("latin", "API"),
+        ("jp", "を確認します"),
+    ]
+    mixed = prepare_mixed_ime_segments("APIを確認します")
+    assert mixed is not None
+    assert mixed[0] == ("paste", "API")
+    assert mixed[1][0] == "ime"
+    assert mixed[1][1].isascii()
+    assert "a" <= mixed[1][1][0] <= "z"
+    py_mixed = prepare_mixed_ime_segments("Pythonで書きます")
+    assert py_mixed is not None
+    assert py_mixed[0] == ("paste", "Python")
+    url_mixed = prepare_mixed_ime_segments("このURLを開いて")
+    assert url_mixed is not None
+    assert ("paste", "URL") in url_mixed
+    from core.os_ime_input import mixed_latin_can_stay_uncommitted
+
+    assert mixed_latin_can_stay_uncommitted("APIを確認します") is True
+    assert mixed_latin_can_stay_uncommitted("このURLを開いて") is True
+    assert mixed_latin_can_stay_uncommitted("Pythonで書きます") is True
+    assert mixed_latin_can_stay_uncommitted("hello です") is False
+    assert mixed_latin_can_stay_uncommitted("iPhoneを使う") is False
+    assert mixed_latin_can_stay_uncommitted("VS Codeを使ってGoogle Cloudを開く") is True
+    assert mixed_latin_can_stay_uncommitted("Hello Worldをテストする") is True
+    assert mixed_latin_can_stay_uncommitted("Hello です") is False
+    assert prepare_mixed_ime_segments("hello world") is None
     assert needs_paste_fallback("") is True
     assert needs_paste_fallback("123") is True
     assert needs_paste_fallback("/") is True
@@ -110,6 +146,28 @@ def test_ime_send_guards(monkeypatch):
 
     assert send_romaji_then_space("") is False
     assert send_romaji_then_space("KAITOU") is False
+
+
+def test_local_reading_and_polish_do_not_invent_digits():
+    from core.proofreader import text_proofreader
+
+    samples = (
+        "一番大事です",
+        "一緒に確認します",
+        "ひとりで行きます",
+        "十分です",
+        "一部を直します",
+        "会議は午後です",
+        "マイクのテストです",
+    )
+    for src in samples:
+        hira = to_hiragana(src)
+        polished = text_proofreader.polish_local_only(src)
+        roma = prepare_romaji_keys(src)
+        assert not any(ch.isdigit() for ch in src)
+        assert not any(ch.isdigit() for ch in hira), (src, hira)
+        assert not any(ch.isdigit() for ch in polished), (src, polished)
+        assert roma is None or not any(ch.isdigit() for ch in roma), (src, roma)
 
 
 def test_ifelanguage_probe_does_not_crash():
@@ -477,6 +535,9 @@ def test_spaces_and_question_mark_do_not_force_fallback():
     assert " " not in roma
     assert "?" in roma
     assert needs_paste_fallback("hello です") is True
+    from core.os_ime_input import prepare_mixed_ime_segments
+
+    assert prepare_mixed_ime_segments("hello です") is not None
 
 
 def test_question_sentence_romaji_keeps_mark():
@@ -519,6 +580,9 @@ def test_newline_latin_and_over_limit_fall_back():
     assert needs_paste_fallback("はい。\nいいえ。") is True
     assert prepare_ime_romaji("はい。\nいいえ。") is None
     assert prepare_romaji_keys("OKです。") is None
+    from core.os_ime_input import prepare_mixed_ime_segments
+
+    assert prepare_mixed_ime_segments("OKです。") is not None
     too_long = "あ" * (_IME_MAX_SOURCE_CHARS + 1)
     assert needs_paste_fallback(too_long) is True
     assert prepare_romaji_keys(too_long) is None
@@ -644,6 +708,96 @@ def test_spoken_slash_still_pastes_without_ime(monkeypatch):
     assert inject_normal_text("すらっしゅ") is True
     assert fed == []
     assert pasted == ["/"]
+
+
+def test_mixed_latin_japanese_pastes_latin_and_feeds_ime(monkeypatch):
+    from core.os_ime_input import inject_normal_text, try_feed_os_ime
+
+    sent: list[str] = []
+    pasted: list[str] = []
+    uncommitted: list[str] = []
+    monkeypatch.setattr(
+        "core.settings.settings_manager.get_language_code",
+        lambda: "ja",
+    )
+    monkeypatch.setattr(
+        "core.os_ime_input.send_romaji_then_space",
+        lambda roma, **_k: sent.append(roma) or True,
+    )
+    monkeypatch.setattr("core.injector.inject_text", lambda text: pasted.append(text))
+    monkeypatch.setattr("core.os_ime_input._paste_committed_text", lambda text: pasted.append(text) or True)
+    monkeypatch.setattr(
+        "core.os_ime_input.try_feed_os_ime_mixed_uncommitted",
+        lambda text: uncommitted.append(text) or True,
+    )
+    monkeypatch.setattr(
+        "core.os_ime_input.ensure_ime_hiragana_ready",
+        lambda *_a, **_k: (True, "ime_hiragana_on"),
+    )
+    monkeypatch.setattr("core.os_ime_input._wait_for_modifiers_released", lambda *_a, **_k: True)
+    monkeypatch.setattr("core.os_ime_input._modifiers_released", lambda: True)
+    monkeypatch.setattr("core.os_ime_input._resolve_ime_target", lambda *_a, **_k: 22)
+    monkeypatch.setattr("core.os_ime_input._keyboard_layout_is_non_japanese", lambda *_a, **_k: False)
+
+    assert try_feed_os_ime("APIを確認します") is True
+    assert uncommitted == ["APIを確認します"]
+    assert pasted == []
+    assert sent == []
+
+    uncommitted.clear()
+    sent.clear()
+    pasted.clear()
+    monkeypatch.setattr(
+        "core.dictionary.dictionary_manager.apply",
+        lambda text: f"DICT:{text}",
+    )
+    assert inject_normal_text("Pythonで書きます") is True
+    assert uncommitted == ["Pythonで書きます"]
+    assert pasted == []
+    assert "DICT:" not in "".join(pasted)
+
+    uncommitted.clear()
+    sent.clear()
+    pasted.clear()
+    assert try_feed_os_ime("Hello Worldをテストする") is True
+    assert uncommitted == ["Hello Worldをテストする"]
+    assert pasted == []
+
+    uncommitted.clear()
+    sent.clear()
+    pasted.clear()
+    assert try_feed_os_ime("hello です") is True
+    assert uncommitted == []
+    assert pasted == ["hello", " "]
+    assert sent and sent[0].isascii()
+
+
+def test_mixed_latin_unprepared_falls_back_without_partial_insert(monkeypatch):
+    from core.os_ime_input import inject_normal_text
+
+    sent: list[str] = []
+    pasted: list[str] = []
+    monkeypatch.setattr(
+        "core.settings.settings_manager.get_language_code",
+        lambda: "ja",
+    )
+    monkeypatch.setattr(
+        "core.os_ime_input.send_romaji_then_space",
+        lambda roma, **_k: sent.append(roma) or True,
+    )
+    monkeypatch.setattr("core.injector.inject_text", lambda text: pasted.append(text))
+    monkeypatch.setattr(
+        "core.dictionary.dictionary_manager.apply",
+        lambda text: f"DICT:{text}",
+    )
+    monkeypatch.setattr(
+        "core.os_ime_input.try_feed_os_ime_mixed_uncommitted",
+        lambda _t: False,
+    )
+    monkeypatch.setattr("core.os_ime_input.prepare_mixed_ime_segments", lambda _t: None)
+    assert inject_normal_text("APIを確認します") is False
+    assert sent == []
+    assert pasted == ["DICT:APIを確認します"]
 
 
 def test_non_japanese_text_and_mode_skip_ime(monkeypatch):

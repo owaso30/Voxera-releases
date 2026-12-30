@@ -558,7 +558,7 @@ html[lang="ja"] .hero-title__line--subtitle {
   }
 }
 
-/* v1.1.0 highlight, immediately under the hero */
+/* version highlight, immediately under the hero */
 .whats-new {
   padding: clamp(2.25rem, 5vw, 3.5rem) 0;
   background: linear-gradient(180deg, rgba(240, 253, 244, 0.55) 0%, var(--bg) 100%);

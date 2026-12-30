@@ -1,4 +1,4 @@
-﻿# Create a GitHub Release on Voxera-releases with release notes only (no binary assets).
+﻿# Create or update a GitHub Release on Voxera-releases and upload Windows assets.
 # Windows ビルド（PyInstaller + Inno）は配布アセット生成としてローカル / CI で実行。
 #
 # Prerequisite: gh auth. Version must match core/updater.py, desktop-electron/package.json, installer/Voxera.iss.
@@ -104,6 +104,17 @@ if (Test-GhReleaseExists -Tag $tag -RepoName $Repo) {
     Write-Host "Creating GitHub release $tag on $Repo (notes only, no assets)..." -ForegroundColor Green
     & gh @releaseArgs
 }
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+$setup = Join-Path $root "installer\output\Voxera-Setup-$ver.exe"
+$portable = Join-Path $root "desktop-electron\release\win-unpacked\Voxera.exe"
+if (-not (Test-Path $setup)) { Write-Error "Missing installer: $setup" }
+if (-not (Test-Path $portable)) { Write-Error "Missing Voxera.exe: $portable" }
+
+Write-Host "Uploading release assets for $tag..." -ForegroundColor Green
+& gh release upload $tag --repo $Repo --clobber `
+    "$setup#Voxera-Setup-$ver.exe" `
+    "$portable#Voxera.exe"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host "Done. View: https://github.com/$Repo/releases/tag/$tag" -ForegroundColor Green

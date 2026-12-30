@@ -1,7 +1,7 @@
 {
   "name": "voxera-electron-shell",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.1.1",
   "main": "dist/main.js",
   "scripts": {
     "dev": "npm-run-all -p dev:renderer dev:main:watch dev:electron",

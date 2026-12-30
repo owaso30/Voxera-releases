@@ -11,7 +11,7 @@ import json
 
 logger = logging.getLogger(__name__)
 
-APP_VERSION = '1.1.0'
+APP_VERSION = '1.1.1'
 GITHUB_REPO = 'owaso30/Voxera-releases'
 RELEASES_URL = f'https://api.github.com/repos/{GITHUB_REPO}/releases/latest'
 

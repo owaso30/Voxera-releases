@@ -19,6 +19,7 @@ KEYEVENTF_UNICODE = 0x0004  # 使わない。IME をバイパスするため明�
 INPUT_KEYBOARD = 1
 VK_SPACE = 0x20
 VK_SHIFT = 0x10
+VK_ESCAPE = 0x1B
 VK_CONVERT = 0x1C  # 変換。実測で IME OFF→ON、既に ON でもトグルしない。
 VK_1 = 0x31
 VK_OEM_COMMA = 0xBC
@@ -634,6 +635,28 @@ def _wait_for_ime_settle(timeout_sec: float = _IME_SETTLE_TIMEOUT_SEC) -> None:
             pass
 
 
+def send_romaji_keys(romaji: str) -> bool:
+    """ローマ字キーだけ送り、Space 変換はしない。"""
+    if not romaji or not _ROMAJI_OK_RE.match(romaji):
+        return False
+    try:
+        for ch in romaji:
+            mapped = _vk_for_romaji_char(ch)
+            if mapped is None:
+                return False
+            vk, shifted = mapped
+            if vk == VK_SPACE:
+                return False
+            if shifted:
+                _send_shifted_vk(vk)
+            else:
+                _send_vk(vk)
+        return True
+    except Exception as e:
+        logger.warning("romaji key send failed: %s", e)
+        return False
+
+
 def send_romaji_then_space(
     romaji: str,
     *,
@@ -651,17 +674,8 @@ def send_romaji_then_space(
     if not body:
         return False
     try:
-        for ch in body:
-            mapped = _vk_for_romaji_char(ch)
-            if mapped is None:
-                return False
-            vk, shifted = mapped
-            if vk == VK_SPACE:
-                return False
-            if shifted:
-                _send_shifted_vk(vk)
-            else:
-                _send_vk(vk)
+        if not send_romaji_keys(body):
+            return False
         time.sleep(max(0.0, float(space_wait_sec)))
         _send_vk(VK_SPACE)
         _wait_for_ime_settle()
@@ -1016,10 +1030,343 @@ def _text_allows_os_ime(text: str) -> bool:
     return _output_language_allows_os_ime()
 
 
+_MIXED_LATIN_RE = re.compile(r"[A-Za-z]")
+_MIXED_JP_RE = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
+_MIXED_TOKEN_RE = re.compile(
+    r"[A-Za-z][A-Za-z0-9]*"
+    r"|[0-9]+"
+    r"|[ \t]+"
+    r"|[\u3040-\u30ff\u4e00-\u9fffー々〆ヵヶ、。！？!?.,\-]+"
+    r"|."
+)
+
+
+def has_latin_japanese_mix(text: str) -> bool:
+    src = unicodedata.normalize("NFKC", text or "")
+    return bool(_MIXED_LATIN_RE.search(src) and _MIXED_JP_RE.search(src))
+
+
+def split_latin_japanese_segments(text: str) -> list[tuple[str, str]] | None:
+    """日本語＋英字混在を (kind, text) に分ける。扱えない文字があれば None。"""
+    src = unicodedata.normalize("NFKC", text or "")
+    if not src or "\n" in src or "\r" in src or "\t" in src:
+        return None
+    out: list[tuple[str, str]] = []
+    for m in _MIXED_TOKEN_RE.finditer(src):
+        tok = m.group(0)
+        if tok.isspace():
+            kind = "space"
+        elif _MIXED_LATIN_RE.search(tok) and re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", tok):
+            kind = "latin"
+        elif tok.isdigit():
+            kind = "digit"
+        elif _MIXED_JP_RE.search(tok) or all(
+            ch in "ー々〆ヵヶ、。！？!?.,-" for ch in tok
+        ):
+            kind = "jp"
+        else:
+            return None
+        if out and out[-1][0] == kind and kind in ("jp", "latin"):
+            out[-1] = (kind, out[-1][1] + tok)
+        else:
+            out.append((kind, tok))
+    return out
+
+
+def prepare_mixed_ime_segments(text: str) -> list[tuple[str, str]] | None:
+    """混在文を挿入単位へ。日本語区間はローマ字、英字は貼り付け用原文。失敗時 None。"""
+    segs = split_latin_japanese_segments(text)
+    if not segs:
+        return None
+    prepared: list[tuple[str, str]] = []
+    for kind, tok in segs:
+        if kind == "jp":
+            roma = prepare_ime_romaji(tok)
+            if not roma:
+                return None
+            prepared.append(("ime", roma))
+            continue
+        if kind in ("latin", "digit", "space"):
+            prepared.append(("paste", tok if kind != "space" else " "))
+            continue
+        return None
+    if not any(kind == "ime" for kind, _ in prepared):
+        return None
+    return prepared
+
+
+def _paste_committed_text(text: str) -> bool:
+    if not text:
+        return True
+    try:
+        from core.injector import inject_text
+
+        inject_text(text)
+        return True
+    except Exception as e:
+        logger.warning("mixed IME committed paste failed: %s", e)
+        return False
+
+
+def mixed_latin_can_stay_uncommitted(text: str) -> bool:
+    """先頭大文字の英単語と、そのあいだの半角スペースなら未確定のまま混ぜられる。"""
+    segs = split_latin_japanese_segments(text)
+    if not segs:
+        return False
+    saw_latin = False
+    prev_kind = ""
+    for idx, (kind, tok) in enumerate(segs):
+        if kind == "latin":
+            if (not tok.isalpha()) or (not tok[0].isupper()):
+                return False
+            saw_latin = True
+            prev_kind = kind
+            continue
+        if kind == "space":
+            next_kind = segs[idx + 1][0] if idx + 1 < len(segs) else ""
+            if prev_kind != "latin" or next_kind != "latin" or tok != " " * len(tok):
+                return False
+            prev_kind = kind
+            continue
+        if kind != "jp":
+            return False
+        prev_kind = kind
+    return saw_latin
+
+
+def _restore_hiragana_after_latin() -> bool:
+    """Shift+英字で英数モードへ落ちた IME を、未確定のままひらがなへ戻す。"""
+    target = _resolve_ime_target()
+    if not target:
+        return False
+    ime_hwnd = _ime_hwnd_for_target(target)
+    if ime_hwnd:
+        _apply_ime_hiragana(target, ime_hwnd)
+    ready, _reason = ensure_ime_hiragana_ready(target)
+    return ready
+
+
+def _cancel_ime_composition() -> None:
+    try:
+        _send_vk(VK_ESCAPE)
+    except Exception as e:
+        logger.debug("IME composition cancel failed: %s", e)
+
+
+def _send_latin_letters_uncommitted(token: str) -> bool:
+    """大文字は Shift+英字、小文字はそのまま送る。ひらがな復帰は呼び出し側で行う。"""
+    if not token or (not token.isalpha()) or (not token[0].isupper()):
+        return False
+    try:
+        for ch in token:
+            if "A" <= ch <= "Z":
+                _send_shifted_vk(ord(ch))
+            elif "a" <= ch <= "z":
+                _send_vk(ord(ch.upper()))
+            else:
+                return False
+        time.sleep(0.04)
+        return True
+    except Exception as e:
+        logger.warning("uncommitted latin send failed: %s", e)
+        return False
+
+
+def _send_latin_uncommitted(token: str) -> bool:
+    """大文字は Shift+英字、小文字はそのまま送り、最後にひらがなへ戻す。"""
+    if not _send_latin_letters_uncommitted(token):
+        return False
+    return _restore_hiragana_after_latin()
+
+
+def _send_alnum_halfwidth_space() -> bool:
+    """英数サブモード中の Space は変換せず半角スペースを未確定のまま入れる。"""
+    try:
+        _send_vk(VK_SPACE)
+        time.sleep(0.04)
+        return True
+    except Exception as e:
+        logger.warning("uncommitted halfwidth space send failed: %s", e)
+        return False
+
+
+def try_feed_os_ime_mixed_uncommitted(text: str) -> bool:
+    """英字と日本語を 1 本の未確定文字列にし、Space を 1 回だけ送る。"""
+    if not mixed_latin_can_stay_uncommitted(text):
+        return False
+    segs = split_latin_japanese_segments(text)
+    if not segs:
+        return False
+    planned: list[tuple[str, str]] = []
+    composition_chars = 0
+    for kind, tok in segs:
+        if kind == "jp":
+            roma = prepare_ime_romaji(tok)
+            if not roma:
+                return False
+            hira = to_hiragana(_normalize_ime_source(tok))
+            composition_chars += len(hira or tok)
+            planned.append(("jp", roma))
+            continue
+        if kind == "latin":
+            composition_chars += len(tok)
+            planned.append(("latin", tok))
+            continue
+        if kind == "space":
+            composition_chars += len(tok)
+            planned.append(("space", tok))
+            continue
+        return False
+    if composition_chars > _IME_MAX_COMPOSITION_CHARS:
+        logger.warning("OS IME paste fallback reason=%s", "ime_composition_too_long")
+        return False
+    if not planned or not any(kind == "jp" for kind, _ in planned):
+        return False
+
+    if not _wait_for_modifiers_released():
+        logger.warning("OS IME paste fallback reason=%s", "ime_modifiers_down")
+        return False
+    ready, reason = ensure_ime_hiragana_ready()
+    if not ready:
+        logger.warning("OS IME paste fallback reason=%s", reason)
+        return False
+    target = _resolve_ime_target()
+    if _keyboard_layout_is_non_japanese(target):
+        logger.warning("OS IME paste fallback reason=%s", "ime_layout_not_japanese")
+        return False
+    if not _modifiers_released():
+        logger.warning("OS IME paste fallback reason=%s", "ime_modifiers_down")
+        return False
+
+    started = False
+    in_alnum = False
+    try:
+        for kind, payload in planned:
+            started = True
+            if kind == "jp":
+                if in_alnum and not _restore_hiragana_after_latin():
+                    logger.warning("OS IME uncommitted restore before japanese failed")
+                    _cancel_ime_composition()
+                    return False
+                in_alnum = False
+                ready, reason = ensure_ime_hiragana_ready()
+                if (not ready) or (not send_romaji_keys(payload)):
+                    logger.warning(
+                        "OS IME uncommitted japanese failed reason=%s",
+                        reason if not ready else "ime_romaji_send_failed",
+                    )
+                    _cancel_ime_composition()
+                    return False
+            elif kind == "latin":
+                if not _send_latin_letters_uncommitted(payload):
+                    logger.warning("OS IME uncommitted latin failed")
+                    _cancel_ime_composition()
+                    return False
+                in_alnum = True
+            elif kind == "space":
+                if (not in_alnum) or (not _send_alnum_halfwidth_space()):
+                    logger.warning("OS IME uncommitted space failed")
+                    _cancel_ime_composition()
+                    return False
+            else:
+                _cancel_ime_composition()
+                return False
+        if in_alnum and not _restore_hiragana_after_latin():
+            logger.warning("OS IME uncommitted restore before convert failed")
+            _cancel_ime_composition()
+            return False
+        time.sleep(_SPACE_WAIT_SEC)
+        _send_vk(VK_SPACE)
+        _wait_for_ime_settle()
+        return True
+    except Exception as e:
+        logger.warning("OS IME uncommitted mixed failed: %s", e)
+        if started:
+            _cancel_ime_composition()
+        return False
+
+
+def try_feed_os_ime_mixed(text: str) -> bool:
+    """先頭大文字の英字混在は未確定のまま 1 回変換する。それ以外は英字を貼り付ける。"""
+    if mixed_latin_can_stay_uncommitted(text):
+        return try_feed_os_ime_mixed_uncommitted(text)
+    prepared = prepare_mixed_ime_segments(text)
+    if not prepared:
+        logger.warning("OS IME paste fallback reason=%s", "ime_mixed_unprepared")
+        return False
+    if not _wait_for_modifiers_released():
+        logger.warning("OS IME paste fallback reason=%s", "ime_modifiers_down")
+        return False
+    ready, reason = ensure_ime_hiragana_ready()
+    if not ready:
+        logger.warning("OS IME paste fallback reason=%s", reason)
+        return False
+    target = _resolve_ime_target()
+    if _keyboard_layout_is_non_japanese(target):
+        logger.warning("OS IME paste fallback reason=%s", "ime_layout_not_japanese")
+        return False
+    if not _modifiers_released():
+        logger.warning("OS IME paste fallback reason=%s", "ime_modifiers_down")
+        return False
+
+    inserted = False
+    for idx, (kind, payload) in enumerate(prepared):
+        if kind == "paste":
+            if not _paste_committed_text(payload):
+                if not inserted:
+                    return False
+                rest = "".join(p for _k, p in prepared[idx:])
+                _paste_committed_text(rest)
+                return True
+            inserted = True
+            # 貼り付け直後は IME 確定待ち。すぐローマ字を送ると末尾欠落や誤変換が起きやすい。
+            time.sleep(0.08)
+            continue
+        ready, reason = ensure_ime_hiragana_ready()
+        if (not ready) or (not send_romaji_then_space(payload)):
+            logger.warning(
+                "OS IME mixed japanese failed reason=%s inserted=%s",
+                reason if not ready else "ime_romaji_send_failed",
+                inserted,
+            )
+            if not inserted:
+                return False
+            # 残りはローマ字を送らず、元テキストの未挿入側を貼る。
+            rest_src = _mixed_remaining_source(text, prepared, idx)
+            _paste_committed_text(rest_src)
+            return True
+        inserted = True
+    return True
+
+
+def _mixed_remaining_source(
+    original: str,
+    prepared: list[tuple[str, str]],
+    failed_idx: int,
+) -> str:
+    """失敗箇所以降に対応する原文断片。復元できないときは残り全体を返す。"""
+    src = unicodedata.normalize("NFKC", original or "")
+    segs = split_latin_japanese_segments(original) or []
+    if failed_idx <= 0:
+        return src
+    consumed = 0
+    built = 0
+    for kind, tok in segs:
+        piece = " " if kind == "space" else tok
+        if built >= failed_idx:
+            break
+        consumed += len(piece)
+        built += 1
+    if consumed <= 0 or consumed > len(src):
+        return "".join(p for _k, p in prepared[failed_idx:])
+    return src[consumed:]
+
+
 def try_feed_os_ime(text: str) -> bool:
     """成功したら True。失敗時は何も確定入力せず False（呼び出し側で貼り付け）。
 
     全文を 1 回の未確定文字列として送り、Space を 1 回だけ送る。Enter は送らない。
+    先頭大文字の英字混在は英字も未確定のまま 1 回変換する。それ以外の英字混在は英字を貼り付ける。
     """
     src = text or ""
     if not src.strip():
@@ -1030,6 +1377,8 @@ def try_feed_os_ime(text: str) -> bool:
     if len(src) > _IME_MAX_SOURCE_CHARS:
         logger.warning("OS IME paste fallback reason=%s", "ime_source_too_long")
         return False
+    if has_latin_japanese_mix(src):
+        return try_feed_os_ime_mixed(src)
     roma = prepare_ime_romaji(src)
     if not roma:
         logger.warning("OS IME paste fallback reason=%s", "ime_composition_unprepared")

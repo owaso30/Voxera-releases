@@ -24,8 +24,8 @@
 ## Vector への再申請
 
 1. 管理画面で **差し替え登録申請**
-2. **WEBアップ** で `Voxera-Vector-1.1.0.zip` をアップロード（200MB 以内）
-3. **公開ファイル名** を `Voxera-Vector-1.1.0.zip` に変更（exe のみの場合は zip 名に合わせる）
+2. **WEBアップ** で `Voxera-Vector-1.1.1.zip` をアップロード（200MB 以内）
+3. **公開ファイル名** を `Voxera-Vector-1.1.1.zip` に変更（exe のみの場合は zip 名に合わせる）
 4. 連絡事項に「README.txt / README.html を同梱しました」と一言あるとよい
 
 掲載基準: https://www.vector.co.jp/for_authors/upload/standard.html

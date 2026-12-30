@@ -93,6 +93,33 @@ export type AccountCache = {
   user?: Record<string, unknown>;
 } | null;
 
+export type UpdateInstallPhase =
+  | "idle"
+  | "checking"
+  | "downloading"
+  | "verifying"
+  | "launching"
+  | "error";
+
+export type UpdateInstallUi = {
+  running: boolean;
+  phase: UpdateInstallPhase;
+  label: string;
+  /** 0–100。null は不定進捗（アニメーション） */
+  progressPct: number | null;
+  error: string;
+};
+
+export function idleUpdateInstallUi(): UpdateInstallUi {
+  return {
+    running: false,
+    phase: "idle",
+    label: "",
+    progressPct: null,
+    error: "",
+  };
+}
+
 /** シェル UI の共有可変状態（ページモジュールから参照） */
 export const shell = {
   hotkeyCaptureListener: null as ((e: KeyboardEvent) => void) | null,
@@ -116,4 +143,6 @@ export const shell = {
   checkoutReturnPending: false,
   checkoutBlurredSinceOpen: false,
   contentRoot: null as unknown as HTMLElement,
+  /** 設定の再描画や data-changed でもアップデート進捗を残す */
+  updateInstallUi: idleUpdateInstallUi(),
 };

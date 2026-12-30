@@ -1,6 +1,10 @@
 import { invoke, listen } from "./platform_api";
 import { S } from "./strings";
-import { shell } from "./shell_state";
+import {
+  idleUpdateInstallUi,
+  shell,
+  type UpdateInstallUi,
+} from "./shell_state";
 import {
   detachHotkeyCaptureListener,
   el,
@@ -8,6 +12,160 @@ import {
   mergeSettingsPatch,
   saveSettings,
 } from "./shell_helpers";
+
+type UpdateStatusPayload = {
+  phase?: string;
+  written?: number;
+  total?: number;
+  error?: string;
+};
+
+let updateStatusUnlisten: (() => void) | null = null;
+let updateStatusListenPromise: Promise<void> | null = null;
+
+function applyUpdateUiToDom(ui: UpdateInstallUi) {
+  const chk = document.getElementById(
+    "settings-update-btn",
+  ) as HTMLButtonElement | null;
+  const status = document.getElementById("settings-update-status");
+  if (!chk) return;
+
+  const busy = ui.running || ui.phase === "checking";
+  chk.disabled = busy;
+  chk.classList.remove("btn--progress", "is-indeterminate", "is-error");
+  chk.style.removeProperty("--progress");
+
+  if (ui.phase === "idle") {
+    chk.textContent = S.settingsCheckUpdate;
+    if (status) {
+      status.hidden = true;
+      status.textContent = "";
+      status.classList.remove("is-error");
+    }
+    return;
+  }
+
+  if (ui.phase === "error") {
+    chk.disabled = false;
+    chk.classList.add("btn--progress", "is-error");
+    chk.textContent = ui.label || S.settingsUpdateFailed;
+    if (status) {
+      status.hidden = false;
+      status.classList.add("is-error");
+      status.textContent = ui.label || S.settingsUpdateFailed;
+    }
+    return;
+  }
+
+  chk.classList.add("btn--progress");
+  if (ui.progressPct == null) {
+    chk.classList.add("is-indeterminate");
+    chk.style.setProperty("--progress", "100%");
+  } else {
+    chk.style.setProperty(
+      "--progress",
+      `${Math.max(0, Math.min(100, ui.progressPct))}%`,
+    );
+  }
+  chk.textContent = ui.label;
+  if (status) {
+    status.hidden = false;
+    status.classList.remove("is-error");
+    status.textContent = ui.label;
+  }
+}
+
+function setUpdateUi(patch: Partial<UpdateInstallUi>) {
+  shell.updateInstallUi = { ...shell.updateInstallUi, ...patch };
+  applyUpdateUiToDom(shell.updateInstallUi);
+}
+
+function downloadingLabel(written: number, total: number): {
+  label: string;
+  progressPct: number | null;
+} {
+  const mb = (written / (1024 * 1024)).toFixed(1);
+  if (total > 0) {
+    const pct = Math.min(100, Math.round((written / total) * 100));
+    const tmb = (total / (1024 * 1024)).toFixed(1);
+    return {
+      label: S.settingsUpdateDownloading
+        .replace("{pct}", String(pct))
+        .replace("{mb}", mb)
+        .replace("{tmb}", tmb),
+      progressPct: pct,
+    };
+  }
+  return {
+    label: S.settingsUpdateDownloadingNoTotal.replace("{mb}", mb),
+    progressPct: null,
+  };
+}
+
+function applyUpdateStatusPayload(payload: UpdateStatusPayload | undefined) {
+  if (!payload) return;
+  if (payload.phase === "downloading") {
+    const next = downloadingLabel(
+      Number(payload.written ?? 0),
+      Number(payload.total ?? 0),
+    );
+    setUpdateUi({
+      running: true,
+      phase: "downloading",
+      label: next.label,
+      progressPct: next.progressPct,
+      error: "",
+    });
+    return;
+  }
+  if (payload.phase === "verifying") {
+    setUpdateUi({
+      running: true,
+      phase: "verifying",
+      label: S.settingsUpdateVerifying,
+      progressPct: null,
+      error: "",
+    });
+    return;
+  }
+  if (payload.phase === "launching") {
+    setUpdateUi({
+      running: true,
+      phase: "launching",
+      label: S.settingsUpdateLaunching,
+      progressPct: null,
+      error: "",
+    });
+    return;
+  }
+  if (payload.phase === "error") {
+    const msg = `${S.settingsUpdateFailed}: ${payload.error || ""}`.trim();
+    setUpdateUi({
+      running: false,
+      phase: "error",
+      label: msg,
+      progressPct: null,
+      error: payload.error || "",
+    });
+  }
+}
+
+async function ensureUpdateStatusListen() {
+  if (updateStatusUnlisten) return;
+  if (updateStatusListenPromise) {
+    await updateStatusListenPromise;
+    return;
+  }
+  updateStatusListenPromise = listen<UpdateStatusPayload>(
+    "voxera-update-status",
+    ({ payload }) => {
+      applyUpdateStatusPayload(payload);
+    },
+  ).then((unlisten) => {
+    updateStatusUnlisten = unlisten;
+  });
+  await updateStatusListenPromise;
+}
 
 export function renderSettingsUpdates(container: HTMLElement) {
   detachHotkeyCaptureListener();
@@ -41,22 +199,13 @@ export function renderSettingsUpdates(container: HTMLElement) {
     ver.textContent = `Version ${v}`;
   });
   const chk = el("button", "btn secondary", S.settingsCheckUpdate) as HTMLButtonElement;
-
-  // 進捗バー状態をリセットして通常ボタンに戻す
-  const resetProgress = () => {
-    chk.classList.remove("btn--progress", "is-indeterminate", "is-error");
-    chk.style.removeProperty("--progress");
-  };
-  const setProgressPct = (pct: number) => {
-    chk.classList.add("btn--progress");
-    chk.classList.remove("is-indeterminate", "is-error");
-    chk.style.setProperty("--progress", `${Math.max(0, Math.min(100, pct))}%`);
-  };
-  const setIndeterminate = () => {
-    chk.classList.add("btn--progress", "is-indeterminate");
-    chk.classList.remove("is-error");
-    chk.style.setProperty("--progress", "100%");
-  };
+  chk.id = "settings-update-btn";
+  const status = el("p", "spc-updates-status");
+  status.id = "settings-update-status";
+  status.hidden = true;
+  status.setAttribute("role", "status");
+  status.setAttribute("aria-live", "polite");
+  status.title = S.settingsUpdateStatusLead;
 
   const isWindows = (() => {
     const ua = navigator.userAgent || "";
@@ -65,10 +214,20 @@ export function renderSettingsUpdates(container: HTMLElement) {
   })();
 
   chk.addEventListener("click", async () => {
-    const originalLabel = chk.textContent ?? S.settingsCheckUpdate;
+    if (
+      shell.updateInstallUi.running ||
+      shell.updateInstallUi.phase === "checking"
+    ) {
+      return;
+    }
+    setUpdateUi({
+      running: true,
+      phase: "checking",
+      label: S.settingsCheckUpdateChecking,
+      progressPct: null,
+      error: "",
+    });
     chk.disabled = true;
-    chk.textContent = S.settingsCheckUpdateChecking;
-    resetProgress();
     try {
       const d = (await engineCmd("check_update", 30_000)) as Record<
         string,
@@ -81,11 +240,21 @@ export function renderSettingsUpdates(container: HTMLElement) {
       const notes = d?.release_notes as string;
       const err = d?.error as string;
       if (err && !has) {
-        alert(`${S.settingsCheckUpdateFail}: ${err}`);
+        const msg = `${S.settingsCheckUpdateFail}: ${err}`;
+        setUpdateUi({
+          running: false,
+          phase: "error",
+          label: msg,
+          progressPct: null,
+          error: err,
+        });
+        alert(msg);
         return;
       }
       if (!has) {
         alert(S.settingsCheckUpdateUpToDate.replace("{version}", nv || ""));
+        shell.updateInstallUi = idleUpdateInstallUi();
+        applyUpdateUiToDom(shell.updateInstallUi);
         return;
       }
 
@@ -96,61 +265,44 @@ export function renderSettingsUpdates(container: HTMLElement) {
           version: nv,
           notes: notes || "",
         })) as boolean;
-        if (!ok) return;
+        if (!ok) {
+          shell.updateInstallUi = idleUpdateInstallUi();
+          applyUpdateUiToDom(shell.updateInstallUi);
+          return;
+        }
 
-        setIndeterminate();
-        chk.textContent = S.settingsUpdateStarting;
-
-        const unlisten = await listen<{
-          phase?: string;
-          written?: number;
-          total?: number;
-          error?: string;
-        }>("voxera-update-status", ({ payload }) => {
-          if (!payload) return;
-          if (payload.phase === "downloading") {
-            const written = Number(payload.written ?? 0);
-            const total = Number(payload.total ?? 0);
-            const mb = (written / (1024 * 1024)).toFixed(1);
-            if (total > 0) {
-              const pct = Math.min(100, Math.round((written / total) * 100));
-              const tmb = (total / (1024 * 1024)).toFixed(1);
-              setProgressPct(pct);
-              chk.textContent = S.settingsUpdateDownloading
-                .replace("{pct}", String(pct))
-                .replace("{mb}", mb)
-                .replace("{tmb}", tmb);
-            } else {
-              setIndeterminate();
-              chk.textContent = S.settingsUpdateDownloadingNoTotal.replace(
-                "{mb}",
-                mb,
-              );
-            }
-          } else if (payload.phase === "verifying") {
-            setIndeterminate();
-            chk.textContent = S.settingsUpdateVerifying;
-          } else if (payload.phase === "launching") {
-            setIndeterminate();
-            chk.textContent = S.settingsUpdateLaunching;
-          } else if (payload.phase === "error") {
-            chk.classList.add("btn--progress", "is-error");
-            chk.classList.remove("is-indeterminate");
-            chk.textContent = `${S.settingsUpdateFailed}: ${payload.error || ""}`;
-          }
+        await ensureUpdateStatusListen();
+        setUpdateUi({
+          running: true,
+          phase: "downloading",
+          label: S.settingsUpdateStarting,
+          progressPct: null,
+          error: "",
         });
 
         try {
           await invoke("update_install", { url: pu, version: nv });
-          // ここまで来た時点で app.quit() が呼ばれているはず。表示は念のため。
+          // 成功時は app.quit() までボタンを無効のまま残す。
+          if (shell.updateInstallUi.phase !== "error") {
+            setUpdateUi({
+              running: true,
+              phase: "launching",
+              label: S.settingsUpdateLaunching,
+              progressPct: null,
+              error: "",
+            });
+          }
         } catch (e) {
-          const msg = e instanceof Error ? e.message : String(e);
-          chk.classList.add("btn--progress", "is-error");
-          chk.classList.remove("is-indeterminate");
-          chk.textContent = `${S.settingsUpdateFailed}: ${msg}`;
-          alert(`${S.settingsUpdateFailed}: ${msg}`);
-        } finally {
-          unlisten();
+          const msgText = e instanceof Error ? e.message : String(e);
+          const msg = `${S.settingsUpdateFailed}: ${msgText}`;
+          setUpdateUi({
+            running: false,
+            phase: "error",
+            label: msg,
+            progressPct: null,
+            error: msgText,
+          });
+          alert(msg);
         }
         return;
       }
@@ -160,23 +312,30 @@ export function renderSettingsUpdates(container: HTMLElement) {
       if (open && confirm(`Update available: v${nv}. Open release page?`)) {
         await invoke("open_external_url", { url: open });
       }
+      shell.updateInstallUi = idleUpdateInstallUi();
+      applyUpdateUiToDom(shell.updateInstallUi);
     } catch (e) {
-      alert(`${S.settingsCheckUpdateFail}: ${e}`);
-    } finally {
-      chk.disabled = false;
-      // エラー表示中はラベルを戻さず、ユーザーが状況確認できるよう残す
-      if (!chk.classList.contains("is-error")) {
-        chk.textContent = originalLabel;
-        resetProgress();
-      }
+      const msg = `${S.settingsCheckUpdateFail}: ${e}`;
+      setUpdateUi({
+        running: false,
+        phase: "error",
+        label: msg,
+        progressPct: null,
+        error: String(e),
+      });
+      alert(msg);
     }
   });
-  upBody.append(upLbl, ver, chk);
+  upBody.append(upLbl, ver, chk, status);
   const upCard = el("div", "settings-card spc-hero settings-card-elevated");
   upCard.append(headU, upBody);
   const stackU = el("div", "settings-stack");
   stackU.append(upCard);
   wrap.append(stackU);
   container.append(wrap);
-}
 
+  applyUpdateUiToDom(shell.updateInstallUi);
+  if (shell.updateInstallUi.running) {
+    void ensureUpdateStatusListen();
+  }
+}
