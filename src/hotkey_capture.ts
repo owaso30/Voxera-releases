@@ -200,3 +200,32 @@ export function formatHotkeyDisplay(modifier: string, key: string): string {
   if (!m) return kd;
   return `${MOD_LABELS[m] ?? m}+${kd}`;
 }
+
+function hotkeyKeyset(modifier: string, key: string): Set<string> {
+  const keys = new Set<string>();
+  const mod = (modifier || "").trim().toLowerCase();
+  const act = (key || "").trim().toLowerCase();
+  if (mod) keys.add(mod);
+  if (act) keys.add(act);
+  return keys;
+}
+
+function isSubset(left: Set<string>, right: Set<string>): boolean {
+  for (const item of left) {
+    if (!right.has(item)) return false;
+  }
+  return left.size > 0;
+}
+
+export function hotkeysConflict(
+  leftModifier: string,
+  leftKey: string,
+  rightModifier: string,
+  rightKey: string,
+): boolean {
+  if (!(leftKey || "").trim() || !(rightKey || "").trim()) return false;
+  const left = hotkeyKeyset(leftModifier, leftKey);
+  const right = hotkeyKeyset(rightModifier, rightKey);
+  if (left.size === right.size && isSubset(left, right)) return true;
+  return isSubset(left, right) || isSubset(right, left);
+}

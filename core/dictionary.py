@@ -711,6 +711,12 @@ class DictionaryManager:
         slash = spoken_slash_symbol(text)
         if slash is not None:
             return slash
+        from core.spoken_literals import repair_spoken_literals, spoken_at_symbol
+
+        alone_at = spoken_at_symbol(text)
+        if alone_at is not None:
+            return alone_at
+        text = repair_spoken_literals(text)
         # 1) 任意の誤転写→正表記
         pairs = sorted(
             self.phrase_replacements.items(),

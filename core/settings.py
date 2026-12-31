@@ -48,6 +48,8 @@ class SettingsManager:
         'selected_custom_instruction': None,  # 選択されたカスタム指示（Noneの場合は適用しない）
         'hotkey_modifier': 'left alt',
         'hotkey_key': 'left shift',
+        'hotkey_paste_modifier': '',
+        'hotkey_paste_key': '',
         'ui_language': 'en',
         'auto_update_check': True,
         # パイプライン POST の目標 RPM（0=クライアント側で間隔なし＝サーバーレートのみ）。>0 のとき実効値は Free で 15、Pro で 60 までにクリップ
@@ -74,7 +76,26 @@ class SettingsManager:
     def load(self):
         """メモリをデフォルトに戻す（ローカルファイルは読まない）。"""
         self.settings = self.DEFAULT_SETTINGS.copy()
+        self._normalize_hotkeys()
         self._enforce_fixed_settings()
+
+    def _normalize_hotkeys(self) -> None:
+        from core.hotkey_bind import hotkeys_conflict, normalize_hotkey_part
+
+        rec_mod = normalize_hotkey_part(self.settings.get('hotkey_modifier', 'left alt'))
+        rec_key = normalize_hotkey_part(self.settings.get('hotkey_key', 'left shift'))
+        if not rec_key:
+            rec_mod = 'left alt'
+            rec_key = 'left shift'
+        paste_mod = normalize_hotkey_part(self.settings.get('hotkey_paste_modifier', ''))
+        paste_key = normalize_hotkey_part(self.settings.get('hotkey_paste_key', ''))
+        if not paste_key or hotkeys_conflict(rec_mod, rec_key, paste_mod, paste_key):
+            paste_mod = ''
+            paste_key = ''
+        self.settings['hotkey_modifier'] = rec_mod
+        self.settings['hotkey_key'] = rec_key
+        self.settings['hotkey_paste_modifier'] = paste_mod
+        self.settings['hotkey_paste_key'] = paste_key
 
     def _normalize_language(self) -> None:
         _lang = self.settings.get('language')
@@ -109,6 +130,7 @@ class SettingsManager:
         merged.pop('streaming_chunk_duration_sec', None)
         self.settings = merged
         self._normalize_language()
+        self._normalize_hotkeys()
         self._enforce_fixed_settings()
 
     def save(self, sync_cloud: bool = True):

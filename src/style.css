@@ -1092,8 +1092,24 @@ select.input-block {
   padding: 0;
 }
 
+.gen-hotkey-section {
+  margin: 0 0 16px;
+  padding: 0;
+}
+
+.gen-hotkey-section:last-of-type {
+  margin-bottom: 0;
+}
+
+.gen-hotkey-section-title {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #e2e8f0;
+}
+
 .gen-hotkey-block {
-  margin: 0 0 14px;
+  margin: 0 0 10px;
   padding: 14px 16px;
   border-radius: 10px;
   background: linear-gradient(
@@ -1104,14 +1120,6 @@ select.input-block {
   );
   border: 1px solid rgba(96, 165, 250, 0.2);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
-}
-
-.gen-hotkey-lead {
-  margin: 0 0 12px;
-  max-width: 60ch;
-  font-size: 13px;
-  line-height: 1.5;
-  color: #cbd5e1;
 }
 
 .gen-hotkey-status {
@@ -1177,6 +1185,12 @@ select.input-block {
 .gen-hotkey-listen {
   margin: 0;
   line-height: 1.4;
+}
+
+.gen-hotkey-error {
+  margin: 8px 0 0;
+  line-height: 1.4;
+  color: #fca5a5;
 }
 
 .gen-privacy-block {
@@ -1274,27 +1288,6 @@ select.input-block {
   margin: 0;
   font-size: 13px;
   line-height: 1.45;
-}
-
-.spc-updates-status {
-  margin: 0;
-  min-height: 1.45em;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--text);
-}
-
-.spc-updates-status.is-error {
-  color: #fecaca;
-}
-
-.spc-updates-status[hidden] {
-  display: none;
-}
-
-.spc-updates-status.is-preparing,
-.spc-updates-status.is-restarting {
-  color: var(--text);
 }
 
 /* === Update check button with built-in progress bar ===

@@ -282,6 +282,7 @@ def process_normal_input(
     use_multilingual_hub: bool = False,
     use_llm_proofread: bool = True,
     latency: PipelineLatency | None = None,
+    force_paste: bool = False,
 ) -> tuple[str, bool, bool]:
     if latency is not None:
         with latency.span("proofread"):
@@ -299,6 +300,10 @@ def process_normal_input(
             use_multilingual_hub=use_multilingual_hub,
             use_llm_proofread=use_llm_proofread,
         )
+    from core.spoken_literals import log_literal_stage
+
+    log_literal_stage("stt", voice_input)
+    log_literal_stage("proofread", text)
 
     def _llm_and_route() -> tuple[str, list[dict], bool]:
         local_text = text
@@ -308,6 +313,7 @@ def process_normal_input(
             local_text = custom_instructions_manager.apply_instructions(
                 local_text, selected_instruction,
             )
+            log_literal_stage("instructions", local_text)
 
         if license_manager.get_feature("special_commands"):
             actions_local, router_text = process_router(local_text)
@@ -343,7 +349,9 @@ def process_normal_input(
 
     if inject:
         def _inject_now() -> None:
-            history_text = _inject_normal_actions(actions, output_text)
+            history_text = _inject_normal_actions(
+                actions, output_text, force_paste=force_paste,
+            )
             history_manager.add_transcription(
                 voice_input=voice_input, output_text=history_text,
             )
@@ -356,11 +364,27 @@ def process_normal_input(
     return output_text, hub_ok, True
 
 
-def _inject_normal_actions(actions: list[dict], output_text: str) -> str:
+def _inject_normal_actions(
+    actions: list[dict],
+    output_text: str,
+    *,
+    force_paste: bool = False,
+) -> str:
     """通常入力は OS IME を優先し、IME が働かないときだけ辞書を適用して貼り付ける。
 
     戻り値は履歴に残す注入後テキスト。
     """
+    from core.spoken_literals import needs_literal_paste, repair_spoken_literals
+
+    output_text = repair_spoken_literals(output_text or "")
+    actions = [
+        (
+            {**action, "content": repair_spoken_literals(action.get("content") or "")}
+            if action.get("type") == "text"
+            else action
+        )
+        for action in actions
+    ]
     has_non_text = any(a.get("type") != "text" for a in actions)
     if has_non_text:
         patched: list[dict] = []
@@ -377,12 +401,37 @@ def _inject_normal_actions(actions: list[dict], output_text: str) -> str:
         execute_actions(patched)
         return dictionary_manager.apply(output_text) or output_text
     from core.dictionary import spoken_slash_symbol
+    from core.injector import inject_text
     from core.os_ime_input import inject_normal_text
+    from core.spoken_literals import spoken_at_symbol
 
     slash = spoken_slash_symbol(output_text or "")
-    used_ime = inject_normal_text(output_text)
     if slash:
+        inject_text(slash)
         return slash
+    alone_at = spoken_at_symbol(output_text or "")
+    if alone_at:
+        inject_text(alone_at)
+        return alone_at
+    action_text = "".join(
+        str(action.get("content") or "")
+        for action in actions
+        if action.get("type") == "text"
+    )
+    if (
+        force_paste
+        or needs_literal_paste(output_text or "")
+        or needs_literal_paste(action_text)
+        or "@" in (output_text or "")
+        or "@" in action_text
+    ):
+        pasted = dictionary_manager.apply(output_text) or output_text
+        from core.spoken_literals import log_literal_stage
+
+        log_literal_stage("dictionary", pasted)
+        inject_text(pasted)
+        return pasted
+    used_ime = inject_normal_text(output_text)
     if used_ime:
         return output_text
     return dictionary_manager.apply(output_text) or output_text
@@ -397,6 +446,7 @@ def finalize_voice_pipeline(
     saved_selected: str | None,
     saved_had_selected: bool,
     latency: PipelineLatency | None = None,
+    force_paste: bool = False,
 ) -> bool:
     """転写済みテキストからライセンス確認・注入まで。戻り値 True は警告表示済み。"""
     if not (voice_input or "").strip():
@@ -439,6 +489,7 @@ def finalize_voice_pipeline(
             use_multilingual_hub=hub,
             use_llm_proofread=use_llm,
             latency=latency,
+            force_paste=force_paste,
         )
         if not quota_ok:
             limit = license_manager.words_limit
@@ -460,6 +511,7 @@ def execute_recording_stop_pipeline(
     saved_selected: str | None,
     saved_had_selected: bool,
     live_injector: LiveIntervalInjector | None = None,
+    force_paste: bool = False,
 ) -> bool:
     has_selection = bool(
         saved_had_selected and saved_selected and saved_selected.strip(),
@@ -580,6 +632,7 @@ def execute_recording_stop_pipeline(
             voice_input, proofread_text, history_manager, ui,
             saved_selected=saved_selected, saved_had_selected=saved_had_selected,
             latency=latency,
+            force_paste=force_paste,
         )
     finally:
         latency.log_summary()

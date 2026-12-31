@@ -43,7 +43,13 @@ _PROTECTED_DOT_RE = re.compile(
 
 
 def _dot_inside_protected_span(text: str, index: int) -> bool:
-    if index < 0 or index >= len(text) or text[index] != '.':
+    if index < 0 or index >= len(text) or text[index] not in '.．。':
+        return False
+    from core.spoken_literals import index_inside_literal_span
+
+    if index_inside_literal_span(text, index):
+        return True
+    if text[index] != '.':
         return False
     for m in _PROTECTED_DOT_RE.finditer(text):
         if m.start() <= index < m.end() and '.' in m.group(0):
@@ -74,6 +80,9 @@ def split_sentences(text: str) -> list[str]:
 
     while i < n:
         if t[i] in "。．！？!?…":
+            if t[i] in "。．" and _dot_inside_protected_span(t, i):
+                i += 1
+                continue
             if _skip_auxiliary_period(t, i):
                 i += 1
                 continue
@@ -276,6 +285,9 @@ def next_sentence_end_exclusive(text: str, start_from: int = 0) -> int | None:
     i = max(0, min(int(start_from), n))
     while i < n:
         if t[i] in "。．！？!?…":
+            if t[i] in "。．" and _dot_inside_protected_span(t, i):
+                i += 1
+                continue
             if _skip_auxiliary_period(t, i):
                 i += 1
                 continue

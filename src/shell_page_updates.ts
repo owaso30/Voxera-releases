@@ -44,7 +44,6 @@ function applyUpdateUiToDom(ui: UpdateInstallUi) {
   const chk = document.getElementById(
     "settings-update-btn",
   ) as HTMLButtonElement | null;
-  const status = document.getElementById("settings-update-status");
   if (!chk) return;
 
   const busy = ui.running || ui.phase === "checking";
@@ -54,22 +53,12 @@ function applyUpdateUiToDom(ui: UpdateInstallUi) {
 
   if (ui.phase === "idle") {
     chk.textContent = S.settingsCheckUpdate;
-    if (status) {
-      status.hidden = true;
-      status.textContent = "";
-      status.classList.remove("is-error");
-    }
     return;
   }
 
   if (ui.phase === "completed") {
     chk.disabled = false;
     chk.textContent = ui.label || S.settingsUpdateCompleted;
-    if (status) {
-      status.hidden = false;
-      status.classList.remove("is-error");
-      status.textContent = ui.label || S.settingsUpdateCompleted;
-    }
     return;
   }
 
@@ -77,11 +66,6 @@ function applyUpdateUiToDom(ui: UpdateInstallUi) {
     chk.disabled = false;
     chk.classList.add("btn--progress", "is-error");
     chk.textContent = ui.label || S.settingsUpdateFailed;
-    if (status) {
-      status.hidden = false;
-      status.classList.add("is-error");
-      status.textContent = ui.label || S.settingsUpdateFailed;
-    }
     return;
   }
 
@@ -96,11 +80,6 @@ function applyUpdateUiToDom(ui: UpdateInstallUi) {
     );
   }
   chk.textContent = ui.label;
-  if (status) {
-    status.hidden = false;
-    status.classList.remove("is-error");
-    status.textContent = ui.label;
-  }
 }
 
 function setUpdateUi(patch: Partial<UpdateInstallUi>) {
@@ -297,12 +276,7 @@ export function renderSettingsUpdates(container: HTMLElement) {
   });
   const chk = el("button", "btn secondary", S.settingsCheckUpdate) as HTMLButtonElement;
   chk.id = "settings-update-btn";
-  const status = el("p", "spc-updates-status");
-  status.id = "settings-update-status";
-  status.hidden = true;
-  status.setAttribute("role", "status");
-  status.setAttribute("aria-live", "polite");
-  status.title = S.settingsUpdateStatusLead;
+  chk.setAttribute("aria-live", "polite");
 
   const isWindows = (() => {
     const ua = navigator.userAgent || "";
@@ -424,7 +398,7 @@ export function renderSettingsUpdates(container: HTMLElement) {
       alert(msg);
     }
   });
-  upBody.append(upLbl, ver, chk, status);
+  upBody.append(upLbl, ver, chk);
   const upCard = el("div", "settings-card spc-hero settings-card-elevated");
   upCard.append(headU, upBody);
   const stackU = el("div", "settings-stack");

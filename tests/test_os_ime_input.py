@@ -78,6 +78,10 @@ def test_latin_mixed_needs_fallback():
     assert mixed_latin_can_stay_uncommitted("VS Codeを使ってGoogle Cloudを開く") is True
     assert mixed_latin_can_stay_uncommitted("Hello Worldをテストする") is True
     assert mixed_latin_can_stay_uncommitted("Hello です") is False
+    assert mixed_latin_can_stay_uncommitted("claude.mdとagents.mdを統合させて") is True
+    assert mixed_latin_can_stay_uncommitted("claude.mdをagents.mdに統合してください。") is True
+    assert mixed_latin_can_stay_uncommitted("バージョンv1.1.1を公開しました") is True
+    assert mixed_latin_can_stay_uncommitted("比率は3.14です") is True
     assert prepare_mixed_ime_segments("hello world") is None
     assert needs_paste_fallback("") is True
     assert needs_paste_fallback("123") is True
@@ -695,6 +699,33 @@ def test_ime_fallback_applies_dictionary_before_paste(monkeypatch):
     assert pasted == ["DICT:回答です"]
 
 
+def test_spoken_atmark_and_filename_paste_without_ime(monkeypatch):
+    from core.os_ime_input import inject_normal_text
+
+    pasted: list[str] = []
+    fed: list[str] = []
+    monkeypatch.setattr("core.injector.inject_text", lambda text: pasted.append(text))
+    monkeypatch.setattr(
+        "core.os_ime_input.try_feed_os_ime",
+        lambda text: fed.append(text) or True,
+    )
+    monkeypatch.setattr(
+        "core.dictionary.dictionary_manager.apply",
+        lambda text: text,
+    )
+    monkeypatch.setattr(
+        "core.settings.settings_manager.get_language_code",
+        lambda: "ja",
+    )
+    assert inject_normal_text("アットマーク") is True
+    assert inject_normal_text("abc.pdfとdef.pdfを結合して") is True
+    assert inject_normal_text("foo@example.comに送って") is False
+    assert inject_normal_text("ota@marksosan.jpに送って") is False
+    assert inject_normal_text("1989/10/3") is False
+    assert fed == ["abc.pdfとdef.pdfを結合して"]
+    assert pasted == ["@", "foo@example.comに送って", "ota@sosan.jpに送って", "1989/10/3"]
+
+
 def test_spoken_slash_still_pastes_without_ime(monkeypatch):
     from core.os_ime_input import inject_normal_text
 
@@ -830,6 +861,353 @@ def test_non_japanese_text_and_mode_skip_ime(monkeypatch):
     assert inject_normal_text("回答です") is False
     assert fed == []
     assert pasted == ["DICT:回答です"]
+
+
+def test_lowercase_filename_sentence_stays_uncommitted_until_one_space(monkeypatch):
+    from core.os_ime_input import try_feed_os_ime
+
+    src = "claude.mdとagents.mdを統合させて"
+    spaces: list[str] = []
+    pasted: list[str] = []
+    files: list[str] = []
+    seeds: list[str] = []
+    monkeypatch.setattr(
+        "core.settings.settings_manager.get_language_code",
+        lambda: "ja",
+    )
+    monkeypatch.setattr(
+        "core.os_ime_input.ensure_ime_hiragana_ready",
+        lambda *_a, **_k: (True, "ime_hiragana_on"),
+    )
+    monkeypatch.setattr(
+        "core.os_ime_input._wait_for_modifiers_released",
+        lambda *_a, **_k: True,
+    )
+    monkeypatch.setattr("core.os_ime_input._modifiers_released", lambda: True)
+    monkeypatch.setattr("core.os_ime_input._resolve_ime_target", lambda *_a, **_k: 22)
+    monkeypatch.setattr(
+        "core.os_ime_input._keyboard_layout_is_non_japanese",
+        lambda *_a, **_k: False,
+    )
+    monkeypatch.setattr("core.os_ime_input._caps_lock_on", lambda: False)
+    monkeypatch.setattr(
+        "core.os_ime_input._start_filename_composition_seed",
+        lambda: seeds.append("seed") or True,
+    )
+    monkeypatch.setattr(
+        "core.os_ime_input._set_ime_alnum_keep_open",
+        lambda: True,
+    )
+    monkeypatch.setattr(
+        "core.os_ime_input._send_filename_uncommitted",
+        lambda token: files.append(token) or True,
+    )
+    monkeypatch.setattr(
+        "core.os_ime_input._remove_filename_composition_seed",
+        lambda: seeds.append("removed") or True,
+    )
+    monkeypatch.setattr(
+        "core.os_ime_input._restore_hiragana_after_latin",
+        lambda: True,
+    )
+    monkeypatch.setattr(
+        "core.os_ime_input.send_romaji_keys",
+        lambda roma: True,
+    )
+    monkeypatch.setattr(
+        "core.os_ime_input._send_vk",
+        lambda vk: spaces.append(vk),
+    )
+    monkeypatch.setattr("core.os_ime_input._wait_for_ime_settle", lambda *_a, **_k: None)
+    monkeypatch.setattr(
+        "core.os_ime_input._paste_committed_text",
+        lambda text: pasted.append(text) or True,
+    )
+    assert try_feed_os_ime(src) is True
+    assert files == ["claude.md", "agents.md"]
+    assert seeds == ["seed", "removed"]
+    assert pasted == []
+    assert spaces.count(0x20) == 1
+
+
+def test_filename_sentence_keeps_ascii_spans_and_sends_japanese_to_ime(monkeypatch):
+    from core.os_ime_input import (
+        prepare_mixed_ime_segments,
+        split_latin_japanese_segments,
+        try_feed_os_ime,
+    )
+
+    src = "claude.mdをagents.mdに統合してください。"
+    assert split_latin_japanese_segments(src) == [
+        ("ascii", "claude.md"),
+        ("jp", "を"),
+        ("ascii", "agents.md"),
+        ("jp", "に統合してください。"),
+    ]
+    prepared = prepare_mixed_ime_segments(src)
+    assert prepared is not None
+    assert prepared[0] == ("paste", "claude.md")
+    assert prepared[1][0] == "ime"
+    assert prepared[2] == ("paste", "agents.md")
+    assert prepared[3][0] == "ime"
+
+    files: list[str] = []
+    pasted: list[str] = []
+    spaces: list[int] = []
+    monkeypatch.setattr(
+        "core.settings.settings_manager.get_language_code",
+        lambda: "ja",
+    )
+    monkeypatch.setattr(
+        "core.os_ime_input.ensure_ime_hiragana_ready",
+        lambda *_a, **_k: (True, "ime_hiragana_on"),
+    )
+    monkeypatch.setattr(
+        "core.os_ime_input._wait_for_modifiers_released",
+        lambda *_a, **_k: True,
+    )
+    monkeypatch.setattr("core.os_ime_input._modifiers_released", lambda: True)
+    monkeypatch.setattr("core.os_ime_input._resolve_ime_target", lambda *_a, **_k: 22)
+    monkeypatch.setattr(
+        "core.os_ime_input._keyboard_layout_is_non_japanese",
+        lambda *_a, **_k: False,
+    )
+    monkeypatch.setattr("core.os_ime_input._caps_lock_on", lambda: False)
+    monkeypatch.setattr(
+        "core.os_ime_input._start_filename_composition_seed",
+        lambda: True,
+    )
+    monkeypatch.setattr("core.os_ime_input._set_ime_alnum_keep_open", lambda: True)
+    monkeypatch.setattr(
+        "core.os_ime_input._send_filename_uncommitted",
+        lambda token: files.append(token) or True,
+    )
+    monkeypatch.setattr(
+        "core.os_ime_input._remove_filename_composition_seed",
+        lambda: True,
+    )
+    monkeypatch.setattr(
+        "core.os_ime_input._restore_hiragana_after_latin",
+        lambda: True,
+    )
+    monkeypatch.setattr("core.os_ime_input.send_romaji_keys", lambda roma: True)
+    monkeypatch.setattr("core.os_ime_input._send_vk", lambda vk: spaces.append(vk))
+    monkeypatch.setattr("core.os_ime_input._wait_for_ime_settle", lambda *_a, **_k: None)
+    monkeypatch.setattr(
+        "core.os_ime_input._paste_committed_text",
+        lambda text: pasted.append(text) or True,
+    )
+    assert try_feed_os_ime(src) is True
+    assert files == ["claude.md", "agents.md"]
+    assert pasted == []
+    assert spaces.count(0x20) == 1
+
+
+def test_version_sentence_stays_uncommitted_until_one_space(monkeypatch):
+    from core.os_ime_input import split_latin_japanese_segments, try_feed_os_ime
+
+    src = "バージョンv1.1.1を公開しました"
+    assert split_latin_japanese_segments(src) == [
+        ("jp", "バージョン"),
+        ("ascii", "v1.1.1"),
+        ("jp", "を公開しました"),
+    ]
+    spaces: list[int] = []
+    pasted: list[str] = []
+    files: list[str] = []
+    monkeypatch.setattr(
+        "core.settings.settings_manager.get_language_code",
+        lambda: "ja",
+    )
+    monkeypatch.setattr(
+        "core.os_ime_input.ensure_ime_hiragana_ready",
+        lambda *_a, **_k: (True, "ime_hiragana_on"),
+    )
+    monkeypatch.setattr(
+        "core.os_ime_input._wait_for_modifiers_released",
+        lambda *_a, **_k: True,
+    )
+    monkeypatch.setattr("core.os_ime_input._modifiers_released", lambda: True)
+    monkeypatch.setattr("core.os_ime_input._resolve_ime_target", lambda *_a, **_k: 22)
+    monkeypatch.setattr(
+        "core.os_ime_input._keyboard_layout_is_non_japanese",
+        lambda *_a, **_k: False,
+    )
+    monkeypatch.setattr("core.os_ime_input._caps_lock_on", lambda: False)
+    monkeypatch.setattr("core.os_ime_input._set_ime_alnum_keep_open", lambda: True)
+    monkeypatch.setattr(
+        "core.os_ime_input._send_filename_uncommitted",
+        lambda token: files.append(token) or True,
+    )
+    monkeypatch.setattr(
+        "core.os_ime_input._restore_hiragana_after_latin",
+        lambda: True,
+    )
+    monkeypatch.setattr("core.os_ime_input.send_romaji_keys", lambda roma: True)
+    monkeypatch.setattr("core.os_ime_input._send_vk", lambda vk: spaces.append(vk))
+    monkeypatch.setattr("core.os_ime_input._wait_for_ime_settle", lambda *_a, **_k: None)
+    monkeypatch.setattr(
+        "core.os_ime_input._paste_committed_text",
+        lambda text: pasted.append(text) or True,
+    )
+    assert try_feed_os_ime(src) is True
+    assert files == ["v1.1.1"]
+    assert pasted == []
+    assert spaces.count(0x20) == 1
+
+
+def test_comma_version_sentence_stays_uncommitted_until_one_space(monkeypatch):
+    from core.os_ime_input import (
+        mixed_latin_can_stay_uncommitted,
+        split_latin_japanese_segments,
+        try_feed_os_ime,
+    )
+    from core.proofreader import text_proofreader
+    from core.spoken_literals import repair_spoken_literals
+
+    src = "明日、v1.1.3を公開する。"
+    image_src = "明日、V1.1.3を公開する。"
+    polished = text_proofreader.polish_local_only(image_src)
+    assert polished == image_src
+    assert repair_spoken_literals(
+        "小泉、atmarksoさん。jpにメールを送って"
+    ) == "koizumi@sosan.jpにメールを送って"
+    assert split_latin_japanese_segments(src) == [
+        ("jp", "明日、"),
+        ("ascii", "v1.1.3"),
+        ("jp", "を公開する。"),
+    ]
+    assert split_latin_japanese_segments(polished) == [
+        ("jp", "明日、"),
+        ("ascii", "V1.1.3"),
+        ("jp", "を公開する。"),
+    ]
+    assert mixed_latin_can_stay_uncommitted(src) is True
+    assert mixed_latin_can_stay_uncommitted(polished) is True
+    spaces: list[int] = []
+    pasted: list[str] = []
+    files: list[str] = []
+    monkeypatch.setattr(
+        "core.settings.settings_manager.get_language_code",
+        lambda: "ja",
+    )
+    monkeypatch.setattr(
+        "core.os_ime_input.ensure_ime_hiragana_ready",
+        lambda *_a, **_k: (True, "ime_hiragana_on"),
+    )
+    monkeypatch.setattr(
+        "core.os_ime_input._wait_for_modifiers_released",
+        lambda *_a, **_k: True,
+    )
+    monkeypatch.setattr("core.os_ime_input._modifiers_released", lambda: True)
+    monkeypatch.setattr("core.os_ime_input._resolve_ime_target", lambda *_a, **_k: 22)
+    monkeypatch.setattr(
+        "core.os_ime_input._keyboard_layout_is_non_japanese",
+        lambda *_a, **_k: False,
+    )
+    monkeypatch.setattr("core.os_ime_input._caps_lock_on", lambda: False)
+    monkeypatch.setattr("core.os_ime_input._set_ime_alnum_keep_open", lambda: True)
+    monkeypatch.setattr(
+        "core.os_ime_input._send_filename_uncommitted",
+        lambda token: files.append(token) or True,
+    )
+    monkeypatch.setattr(
+        "core.os_ime_input._restore_hiragana_after_latin",
+        lambda: True,
+    )
+    monkeypatch.setattr("core.os_ime_input.send_romaji_keys", lambda roma: True)
+    monkeypatch.setattr("core.os_ime_input._send_vk", lambda vk: spaces.append(vk))
+    monkeypatch.setattr("core.os_ime_input._wait_for_ime_settle", lambda *_a, **_k: None)
+    monkeypatch.setattr(
+        "core.os_ime_input._paste_committed_text",
+        lambda text: pasted.append(text) or True,
+    )
+    assert try_feed_os_ime(src) is True
+    assert try_feed_os_ime(polished) is True
+    assert files == ["v1.1.3", "V1.1.3"]
+    assert pasted == []
+    assert spaces.count(0x20) == 2
+
+
+def test_filename_uncommitted_unsent_falls_back_to_paste_path(monkeypatch):
+    from core.os_ime_input import try_feed_os_ime
+
+    src = "claude.mdとagents.mdを統合させて"
+    pasted: list[str] = []
+    sent: list[str] = []
+    monkeypatch.setattr(
+        "core.settings.settings_manager.get_language_code",
+        lambda: "ja",
+    )
+    monkeypatch.setattr(
+        "core.os_ime_input.try_feed_os_ime_mixed_uncommitted",
+        lambda _t: False,
+    )
+    monkeypatch.setattr(
+        "core.os_ime_input.send_romaji_then_space",
+        lambda roma, **_k: sent.append(roma) or True,
+    )
+    monkeypatch.setattr(
+        "core.os_ime_input._paste_committed_text",
+        lambda text: pasted.append(text) or True,
+    )
+    monkeypatch.setattr(
+        "core.os_ime_input.ensure_ime_hiragana_ready",
+        lambda *_a, **_k: (True, "ime_hiragana_on"),
+    )
+    monkeypatch.setattr(
+        "core.os_ime_input._wait_for_modifiers_released",
+        lambda *_a, **_k: True,
+    )
+    monkeypatch.setattr("core.os_ime_input._modifiers_released", lambda: True)
+    monkeypatch.setattr("core.os_ime_input._resolve_ime_target", lambda *_a, **_k: 22)
+    monkeypatch.setattr(
+        "core.os_ime_input._keyboard_layout_is_non_japanese",
+        lambda *_a, **_k: False,
+    )
+    monkeypatch.setattr("core.os_ime_input._ensure_locked_target_alive", lambda: True)
+    monkeypatch.setattr(
+        "core.os_ime_input._wait_prefix_ime_committed",
+        lambda *_a, **_k: True,
+    )
+    assert try_feed_os_ime(src) is True
+    assert pasted == ["claude.md", "agents.md"]
+    assert len(sent) == 2
+
+
+def test_filename_uncommitted_partial_does_not_resend(monkeypatch):
+    from core.os_ime_input import (
+        IME_SEND_PARTIAL,
+        _set_ime_send_status,
+        inject_normal_text,
+    )
+
+    src = "claude.mdとagents.mdを統合させて"
+    pasted: list[str] = []
+
+    def _partial(_text: str) -> bool:
+        _set_ime_send_status(IME_SEND_PARTIAL)
+        return False
+
+    monkeypatch.setattr(
+        "core.settings.settings_manager.get_language_code",
+        lambda: "ja",
+    )
+    monkeypatch.setattr(
+        "core.os_ime_input.try_feed_os_ime_mixed_uncommitted",
+        _partial,
+    )
+    monkeypatch.setattr("core.injector.inject_text", lambda text: pasted.append(text))
+    monkeypatch.setattr(
+        "core.os_ime_input._paste_committed_text",
+        lambda text: pasted.append(text) or True,
+    )
+    monkeypatch.setattr(
+        "core.dictionary.dictionary_manager.apply",
+        lambda text: f"DICT:{text}",
+    )
+    assert inject_normal_text(src) is False
+    assert pasted == []
 
 
 def test_mixed_300m_is_one_paste_and_distance_reading(monkeypatch):

@@ -143,3 +143,9 @@ def test_ja_common_punctuation_plan_cases():
 
     assert format_ja_live_segment("今日はいい天気です") == "今日はいい天気です"
     assert format_ja_live_segment("はい、,次へ") == "はい、次へ"
+    assert text_proofreader.polish_local_only("abc@def.com。") == "abc@def.com"
+    assert text_proofreader.polish_local_only("Abc@Def.com") == "abc@def.com"
+    assert (
+        text_proofreader.polish_local_only("確認はabc@def.comに送ってください")
+        == "確認はabc@def.comに送ってください。"
+    )

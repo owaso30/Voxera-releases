@@ -184,3 +184,35 @@ def test_normal_input_ime_fallback_applies_dictionary(monkeypatch):
     assert fed == [src]
     assert pasted == [f"DICT:{src}"]
     assert history.add_transcription.call_args.kwargs["output_text"] == f"DICT:{src}"
+
+
+def test_force_paste_skips_ime_and_records_dictionary_text(monkeypatch):
+    from core.engine_pipeline import process_normal_input
+
+    src = "確認を行ってください"
+    fed: list[str] = []
+    pasted: list[str] = []
+    _stub_normal_pipeline(monkeypatch, text=src)
+    monkeypatch.setattr(
+        "core.os_ime_input.try_feed_os_ime",
+        lambda text: fed.append(text) or True,
+    )
+    monkeypatch.setattr("core.injector.inject_text", lambda text: pasted.append(text))
+    monkeypatch.setattr(
+        "core.engine_pipeline.dictionary_manager.apply",
+        lambda text: f"DICT:{text}",
+    )
+
+    history = MagicMock()
+    processed, _hub_ok, quota_ok = process_normal_input(
+        src,
+        history,
+        inject=True,
+        proofread_text=src,
+        force_paste=True,
+    )
+    assert quota_ok is True
+    assert processed == src
+    assert fed == []
+    assert pasted == [f"DICT:{src}"]
+    assert history.add_transcription.call_args.kwargs["output_text"] == f"DICT:{src}"

@@ -32,6 +32,7 @@ class EngineIpcContext:
         update_transcriber_settings: Callable[[], None],
         register_hotkeys: Callable[[], None],
         hotkey_display: Callable[[], str],
+        set_hotkey_capture: Callable[[bool], None] | None = None,
     ) -> None:
         self.history_manager = history_manager
         self.audio_recorder = audio_recorder
@@ -41,6 +42,7 @@ class EngineIpcContext:
         self.update_transcriber_settings = update_transcriber_settings
         self.register_hotkeys = register_hotkeys
         self.hotkey_display = hotkey_display
+        self.set_hotkey_capture = set_hotkey_capture
 
 
 def handle_ipc(ctx: EngineIpcContext, msg: dict[str, Any]) -> None:
@@ -60,6 +62,12 @@ def handle_ipc(ctx: EngineIpcContext, msg: dict[str, Any]) -> None:
         audio_recorder.cleanup()
         emit_reply(rid, True, {})
         os._exit(0)  # noqa: S404
+    if cmd == "set_hotkey_capture":
+        active = bool(msg.get("active"))
+        if ctx.set_hotkey_capture is not None:
+            ctx.set_hotkey_capture(active)
+        emit_reply(rid, True, {"active": active})
+        return
     if cmd == "reload_settings":
         skip_cloud = bool(msg.get("skip_cloud_pull"))
         if account_manager.is_logged_in and not skip_cloud:

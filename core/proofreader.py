@@ -249,22 +249,32 @@ _JA_GREETING_ONLY = frozenset(
 _WESTERN_LANGS = frozenset({'en', 'de', 'fr', 'es', 'pt', 'ru'})
 
 
-def _apply_numeric_placeholders(text: str) -> tuple[str, list[str]]:
+def _apply_numeric_placeholders(text: str) -> tuple[str, tuple[list[str], list[str]]]:
+    from core.spoken_literals import mask_literal_spans
+
     masks: list[str] = []
 
     def _repl(m: re.Match[str]) -> str:
         masks.append(m.group(0))
         return f'__VNUM{len(masks) - 1}__'
 
-    protected = _JA_PROTECT_SPAN.sub(_repl, text)
-    return _NUMERIC_COMMA_PERIOD.sub(_repl, protected), masks
+    literal_masked, literal_masks = mask_literal_spans(text)
+    protected = _JA_PROTECT_SPAN.sub(_repl, literal_masked)
+    protected = _NUMERIC_COMMA_PERIOD.sub(_repl, protected)
+    return protected, (literal_masks, masks)
 
 
-def _restore_numeric_placeholders(text: str, masks: list[str]) -> str:
+def _restore_numeric_placeholders(
+    text: str,
+    masks: tuple[list[str], list[str]],
+) -> str:
+    from core.spoken_literals import restore_literal_spans
+
+    literal_masks, numeric_masks = masks
     t = text
-    for i, m in enumerate(masks):
+    for i, m in enumerate(numeric_masks):
         t = t.replace(f'__VNUM{i}__', m)
-    return t
+    return restore_literal_spans(t, literal_masks)
 
 
 _JA_PREFECTURE = r'(?:北海道|東京都|京都府|大阪府|[一-龥]{2,3}県)'
@@ -323,7 +333,10 @@ def format_ja_common(text: str, *, close_endings: bool = True) -> str:
     """日本語の共通整形。保護 → 全半角 → 連続記号 → 任意で文末。冪等。"""
     if not text:
         return text
-    t = _normalize_punct_ja(text)
+    from core.spoken_literals import repair_spoken_literals
+
+    t = repair_spoken_literals(text)
+    t = _normalize_punct_ja(t)
     t = _collapse_ja_consecutive_punct(t)
     t = _ja_reflow_instruct_punctuation(t)
     t = _ja_normalize_question_ending(t)
@@ -343,7 +356,10 @@ def _normalize_punct_ja(text: str) -> str:
     """日本語: ASCII , . を読点・句点へ。数値・連続ピリオド（…）は保護。"""
     if not text:
         return text
-    t = re.sub(r'\.{3,}', '…', text)
+    from core.spoken_literals import repair_spoken_literals
+
+    t = repair_spoken_literals(text)
+    t = re.sub(r'\.{3,}', '…', t)
     t, masks = _apply_numeric_placeholders(t)
     t = t.replace(',', '、')
     t = t.replace('.', '。')
@@ -687,6 +703,13 @@ class TextProofreader:
 
     def polish_local_only(self, text: str) -> str:
         """LLM を使わず、フィラー・重複・言語に応じた句読点整形のみ行う。"""
+        from core.spoken_literals import repair_spoken_literals, spoken_at_symbol
+
+        repaired = repair_spoken_literals(text or '')
+        alone_at = spoken_at_symbol(repaired)
+        if alone_at is not None:
+            return alone_at
+        text = repaired
         if not text or len(text.strip()) < 2:
             return text
         lang = settings_manager.get('language', 'ja')
@@ -707,6 +730,13 @@ class TextProofreader:
         """
         if not text:
             return text
+        from core.spoken_literals import repair_spoken_literals, spoken_at_symbol
+
+        repaired = repair_spoken_literals(text)
+        alone_at = spoken_at_symbol(repaired)
+        if alone_at is not None:
+            return alone_at
+        text = repaired
         lang = settings_manager.get('language', 'ja')
         text = _remove_labels(text)
         text = self._remove_fillers_for_lang(text, lang)
@@ -843,6 +873,10 @@ class TextProofreader:
         if not stripped:
             return ''
         if stripped in _JA_GREETING_ONLY:
+            return stripped
+        from core.spoken_literals import utterance_skips_terminal_period
+
+        if utterance_skips_terminal_period(stripped):
             return stripped
         complete = bool(_SENTENCE_ENDINGS.search(stripped)) or bool(
             re.search(

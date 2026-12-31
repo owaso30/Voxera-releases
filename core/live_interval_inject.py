@@ -442,6 +442,13 @@ class LiveIntervalInjector:
                     continue
 
                 emit_show = dictionary_manager.apply(emit_raw)
+                try:
+                    from core.spoken_literals import log_literal_stage
+
+                    log_literal_stage("live_stt", emit_raw)
+                    log_literal_stage("live_dictionary", emit_show)
+                except Exception:
+                    pass
                 _live_diag(
                     "dict",
                     abs_start=abs_start,
@@ -456,6 +463,9 @@ class LiveIntervalInjector:
                         from core.proofreader import format_ja_live_segment
 
                         emit_show = format_ja_live_segment(emit_show)
+                        from core.spoken_literals import log_literal_stage
+
+                        log_literal_stage("live_format", emit_show)
                 except Exception as e:
                     logger.debug("Live inject punctuation format skipped: %s", e)
                 emit_show = strip_repeated_live_prefix(self._emitted_text, emit_show)

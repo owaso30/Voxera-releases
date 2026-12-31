@@ -189,6 +189,8 @@ def main() -> None:
     state_lock = threading.Lock()
 
     hotkey_mgr = HotkeyManager()
+    hotkey_capture_active = False
+    recording_force_paste = False
 
     def update_transcriber_settings() -> None:
         nonlocal transcriber
@@ -208,6 +210,8 @@ def main() -> None:
         text_proofreader.reinit_groq()
 
     def register_hotkeys() -> None:
+        from core.hotkey_bind import hotkey_enabled, hotkeys_conflict
+
         hotkey_mgr.unregister_all()
         mod = settings_manager.get("hotkey_modifier", "left alt")
         key = settings_manager.get("hotkey_key", "left shift")
@@ -224,10 +228,30 @@ def main() -> None:
 
         logger.info("Hotkey registered: %s", f"{mod} + {key}" if mod else key)
 
-    def toggle_recording() -> None:
+        paste_mod = settings_manager.get("hotkey_paste_modifier", "")
+        paste_key = settings_manager.get("hotkey_paste_key", "")
+        paste_mod = (paste_mod or "").strip()
+        paste_key = (paste_key or "").strip()
+        if hotkey_enabled(paste_mod, paste_key) and not hotkeys_conflict(
+            mod, key, paste_mod, paste_key,
+        ):
+            paste_hk_state.set_single_key_mode(not paste_mod)
+            hotkey_mgr.register_hotkey_win(
+                paste_mod, paste_key,
+                paste_hk_state.win_modifier_press,
+                paste_hk_state.win_modifier_release,
+                paste_hk_state.win_activation_press,
+                paste_hk_state.win_activation_release,
+            )
+            logger.info(
+                "Paste hotkey registered: %s",
+                f"{paste_mod} + {paste_key}" if paste_mod else paste_key,
+            )
+
+    def toggle_recording(force_paste: bool = False) -> None:
         nonlocal is_processing, is_recording
         nonlocal selected_text_before_recording, had_selected_text
-        nonlocal live_interval_inj
+        nonlocal live_interval_inj, recording_force_paste
 
         with state_lock:
             if is_processing:
@@ -246,6 +270,7 @@ def main() -> None:
                 saved_selected = selected_text_before_recording
                 saved_had_selected = had_selected_text
                 inj = live_interval_inj
+                stop_force_paste = recording_force_paste
 
                 def process() -> None:
                     nonlocal is_processing, selected_text_before_recording, live_interval_inj
@@ -260,6 +285,7 @@ def main() -> None:
                             saved_selected=saved_selected,
                             saved_had_selected=saved_had_selected,
                             live_injector=inj,
+                            force_paste=stop_force_paste,
                         )
                     except InjectionError as e:
                         logger.error("Text injection failed: %s", e, exc_info=True)
@@ -286,6 +312,7 @@ def main() -> None:
                 )
 
                 is_recording = True
+                recording_force_paste = bool(force_paste)
                 live_interval_inj = None
                 live_interval_spec: tuple[float, float, list[str]] | None = None
                 if not had_selected_text and not settings_manager.get(
@@ -331,7 +358,22 @@ def main() -> None:
                     else None,
                 )
 
-    hk_state = _HotkeyState(toggle_recording)
+    def _toggle_from_record_hotkey() -> None:
+        if hotkey_capture_active:
+            return
+        toggle_recording(False)
+
+    def _toggle_from_paste_hotkey() -> None:
+        if hotkey_capture_active:
+            return
+        toggle_recording(True)
+
+    hk_state = _HotkeyState(_toggle_from_record_hotkey)
+    paste_hk_state = _HotkeyState(_toggle_from_paste_hotkey)
+
+    def set_hotkey_capture(active: bool) -> None:
+        nonlocal hotkey_capture_active
+        hotkey_capture_active = bool(active)
 
     def _silence_toggle() -> None:
         toggle_recording()
@@ -376,6 +418,7 @@ def main() -> None:
         update_transcriber_settings=update_transcriber_settings,
         register_hotkeys=register_hotkeys,
         hotkey_display=hotkey_display,
+        set_hotkey_capture=set_hotkey_capture,
     )
 
     _, _stdin_stop = start_stdin_command_loop(

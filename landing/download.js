@@ -25,7 +25,7 @@
   }
 
   var API = "https://api.github.com/repos/owaso30/Voxera-releases/releases/latest";
-  var FALLBACK = "https://github.com/owaso30/Voxera-releases/releases/download/v1.1.2/Voxera-Setup-1.1.2.exe";
+  var FALLBACK = "https://github.com/owaso30/Voxera-releases/releases/download/v1.1.3/Voxera-Setup-1.1.3.exe";
 
   var ow = (window.VOXERA_DOWNLOAD_WIN_URL || "").trim();
 

@@ -30,10 +30,14 @@ export const S = {
   settingsUsageLoading: "利用量を読み込み中…",
   settingsStartup: "起動:",
   settingsHotkey: "ホットキー:",
-  settingsHotkeyHelp:
-    "押すと録音開始、もう一度押すと停止して文字起こしします。「ショートカットを設定」を押し、1つのキー、または修飾キー（Win / Ctrl / Alt / Shift）＋2つ目のキーを押してください。",
   /** Label beside the key badge row */
   settingsHotkeyCurrent: "割り当て",
+  settingsHotkeyRecord: "通常録音",
+  settingsHotkeyPaste: "IME を使わず録音",
+  settingsHotkeyUnset: "未設定",
+  settingsHotkeyClear: "解除",
+  settingsHotkeyConflict: "録音ショートカットと重なる組み合わせは使えません。",
+  settingsHotkeySaveFailed: "ショートカットを保存できませんでした。",
   settingsHotkeyCapture: "ショートカットを設定",
   settingsHotkeyListening: "キーを押してください… Esc でキャンセル",
   settingsHotkeyChordNext:
@@ -115,7 +119,6 @@ export const S = {
   settingsUpdateRestarting: "再起動の準備中…（完了後に自動で再起動します）",
   settingsUpdateCompleted: "アップデートが完了しました",
   settingsUpdateFailed: "アップデートに失敗しました",
-  settingsUpdateStatusLead: "アップデートの進行状況",
   settingsSave: "保存",
   /** OAuth 行の先頭（ボタン外・共通） */
   accountSignInWithPrefix: "次のアカウントでサインイン",

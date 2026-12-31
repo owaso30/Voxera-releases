@@ -1,6 +1,7 @@
 import { invoke } from "./platform_api";
 import {
   formatHotkeyDisplay,
+  hotkeysConflict,
   isModifierOnlyBinding,
   parseHotkeyFromKeyboardEvent,
   soloBindingFromModifierCode,
@@ -22,7 +23,13 @@ import {
 } from "./shell_helpers";
 import type { UsageStatsPayload } from "./shell_types";
 
+let hotkeyPageCleanup: (() => void) | null = null;
+
 export function renderSettingsGeneral(container: HTMLElement) {
+  if (hotkeyPageCleanup) {
+    hotkeyPageCleanup();
+    hotkeyPageCleanup = null;
+  }
   detachHotkeyCaptureListener();
   container.innerHTML = "";
   const wrap = el("div", "panel spc-panel panel--settings-subpage history-panel");
@@ -263,81 +270,180 @@ export function renderSettingsGeneral(container: HTMLElement) {
 
   // Hotkey (press keys to register)
   const hkMain = el("div", "gen-hotkey-inner");
-  const hotkeyBlock = el("div", "gen-hotkey-block");
-  const lead = el("p", "gen-hotkey-lead", S.settingsHotkeyHelp);
-  const statusRow = el("div", "gen-hotkey-status");
-  const curLabel = el("span", "gen-hotkey-status-label", S.settingsHotkeyCurrent);
-  const curPills = el("span", "gen-hotkey-pills");
-  function fillHotkeyPillsFromDisplay(display: string) {
-    curPills.replaceChildren();
+  function fillPills(target: HTMLElement, display: string, emptyLabel: string) {
+    target.replaceChildren();
     const parts = display
       .split(/\s*\+\s*/)
       .map((p) => p.trim())
       .filter(Boolean);
     if (parts.length === 0) {
-      curPills.append(el("span", "gen-kbd", "—"));
+      target.append(el("span", "gen-kbd", emptyLabel));
       return;
     }
     for (let i = 0; i < parts.length; i++) {
-      if (i > 0) curPills.append(el("span", "gen-kbd-join", "+"));
-      curPills.append(el("span", "gen-kbd", parts[i]!));
+      if (i > 0) target.append(el("span", "gen-kbd-join", "+"));
+      target.append(el("span", "gen-kbd", parts[i]!));
     }
   }
+  function buildHotkeySection(
+    title: string,
+    pills: HTMLElement,
+    buttons: HTMLElement[],
+  ): HTMLElement {
+    const section = el("div", "gen-hotkey-section");
+    section.append(el("div", "gen-hotkey-section-title", title));
+    const box = el("div", "gen-hotkey-block");
+    const statusRow = el("div", "gen-hotkey-status");
+    statusRow.append(
+      el("span", "gen-hotkey-status-label", S.settingsHotkeyCurrent),
+      pills,
+    );
+    box.append(statusRow);
+    const capRow = el("div", "gen-hotkey-cap-row");
+    capRow.append(...buttons);
+    section.append(box, capRow);
+    return section;
+  }
+  const curPills = el("span", "gen-hotkey-pills");
   function refreshHotkeyDisplay() {
     const display = formatHotkeyDisplay(
       (shell.settingsCache.hotkey_modifier as string) || "",
       (shell.settingsCache.hotkey_key as string) || "left shift",
     );
-    fillHotkeyPillsFromDisplay(display);
+    fillPills(curPills, display, "—");
   }
   refreshHotkeyDisplay();
-  statusRow.append(curLabel, curPills);
-  hotkeyBlock.append(lead, statusRow);
-  hkMain.append(hotkeyBlock);
-  const capRow = el("div", "gen-hotkey-cap-row");
   const captureBtn = el("button", "btn secondary gen-hotkey-set-btn", S.settingsHotkeyCapture);
   const listenNote = el("p", "gen-hotkey-listen hint small");
   listenNote.style.display = "none";
-  capRow.append(captureBtn);
-  hkMain.append(capRow);
+  const errorNote = el("p", "gen-hotkey-error hint small");
+  errorNote.style.display = "none";
+  hkMain.append(buildHotkeySection(S.settingsHotkeyRecord, curPills, [captureBtn]));
+
+  const pastePills = el("span", "gen-hotkey-pills");
+  function refreshPasteDisplay() {
+    const key = ((shell.settingsCache.hotkey_paste_key as string) || "").trim();
+    if (!key) {
+      fillPills(pastePills, "", S.settingsHotkeyUnset);
+      return;
+    }
+    fillPills(
+      pastePills,
+      formatHotkeyDisplay(
+        (shell.settingsCache.hotkey_paste_modifier as string) || "",
+        key,
+      ),
+      S.settingsHotkeyUnset,
+    );
+  }
+  refreshPasteDisplay();
+  const pasteCaptureBtn = el(
+    "button",
+    "btn secondary gen-hotkey-set-btn",
+    S.settingsHotkeyCapture,
+  );
+  const pasteClearBtn = el(
+    "button",
+    "btn secondary gen-hotkey-set-btn",
+    S.settingsHotkeyClear,
+  );
+  hkMain.append(
+    buildHotkeySection(S.settingsHotkeyPaste, pastePills, [
+      pasteCaptureBtn,
+      pasteClearBtn,
+    ]),
+  );
   hkMain.append(listenNote);
+  hkMain.append(errorNote);
 
   let capturingHotkey = false;
+  let captureTarget: "record" | "paste" = "record";
   /** 修飾キーを押しっぱなしにして2つ目を待っているとき、その1つ目の KeyboardEvent.code */
   let chordPendingFirstCode: string | null = null;
+  function showHotkeyError(message: string) {
+    errorNote.textContent = message;
+    errorNote.style.display = message ? "block" : "none";
+  }
+  function setEngineCapture(active: boolean) {
+    void engineCmd("set_hotkey_capture", 5_000, { active }).catch(() => {
+      /* 収集表示は UI 側で続ける */
+    });
+  }
   function stopHotkeyCapture() {
     capturingHotkey = false;
     chordPendingFirstCode = null;
     detachHotkeyCaptureListener();
     captureBtn.textContent = S.settingsHotkeyCapture;
+    pasteCaptureBtn.textContent = S.settingsHotkeyCapture;
     listenNote.style.display = "none";
     listenNote.textContent = "";
+    setEngineCapture(false);
   }
   function applyParsedHotkey(parsed: {
     modifier: string;
     key: string;
   }) {
-    mergeSettingsPatch({
-      hotkey_modifier: parsed.modifier,
-      hotkey_key: parsed.key,
-    });
-    void (async () => {
-      await saveSettings();
-      refreshHotkeyDisplay();
-      stopHotkeyCapture();
-    })();
-  }
-  captureBtn.addEventListener("click", () => {
-    if (capturingHotkey) {
+    const nextRecordMod =
+      captureTarget === "record"
+        ? parsed.modifier
+        : ((shell.settingsCache.hotkey_modifier as string) || "");
+    const nextRecordKey =
+      captureTarget === "record"
+        ? parsed.key
+        : ((shell.settingsCache.hotkey_key as string) || "left shift");
+    const nextPasteMod =
+      captureTarget === "paste"
+        ? parsed.modifier
+        : ((shell.settingsCache.hotkey_paste_modifier as string) || "");
+    const nextPasteKey =
+      captureTarget === "paste"
+        ? parsed.key
+        : ((shell.settingsCache.hotkey_paste_key as string) || "");
+    if (
+      hotkeysConflict(nextRecordMod, nextRecordKey, nextPasteMod, nextPasteKey)
+    ) {
+      showHotkeyError(S.settingsHotkeyConflict);
       stopHotkeyCapture();
       return;
     }
-    detachHotkeyCaptureListener();
+    if (captureTarget === "record") {
+      mergeSettingsPatch({
+        hotkey_modifier: parsed.modifier,
+        hotkey_key: parsed.key,
+      });
+    } else {
+      mergeSettingsPatch({
+        hotkey_paste_modifier: parsed.modifier,
+        hotkey_paste_key: parsed.key,
+      });
+    }
+    void (async () => {
+      try {
+        await saveSettings();
+        showHotkeyError("");
+        refreshHotkeyDisplay();
+        refreshPasteDisplay();
+      } catch {
+        showHotkeyError(S.settingsHotkeySaveFailed);
+      }
+      stopHotkeyCapture();
+    })();
+  }
+  function startHotkeyCapture(target: "record" | "paste") {
+    if (capturingHotkey && captureTarget === target) {
+      stopHotkeyCapture();
+      return;
+    }
+    stopHotkeyCapture();
     capturingHotkey = true;
+    captureTarget = target;
     chordPendingFirstCode = null;
-    captureBtn.textContent = S.settingsHotkeyCancel;
+    showHotkeyError("");
+    const activeBtn = target === "record" ? captureBtn : pasteCaptureBtn;
+    activeBtn.textContent = S.settingsHotkeyCancel;
     listenNote.textContent = S.settingsHotkeyListening;
     listenNote.style.display = "block";
+    setEngineCapture(true);
     shell.hotkeyKeyupListener = (e: KeyboardEvent) => {
       if (!capturingHotkey || chordPendingFirstCode === null) return;
       if (e.code !== chordPendingFirstCode) return;
@@ -375,8 +481,41 @@ export function renderSettingsGeneral(container: HTMLElement) {
     };
     window.addEventListener("keydown", shell.hotkeyCaptureListener, true);
     window.addEventListener("keyup", shell.hotkeyKeyupListener, true);
-    captureBtn.blur();
+    activeBtn.blur();
+  }
+  captureBtn.addEventListener("click", () => {
+    startHotkeyCapture("record");
   });
+  pasteCaptureBtn.addEventListener("click", () => {
+    startHotkeyCapture("paste");
+  });
+  pasteClearBtn.addEventListener("click", () => {
+    stopHotkeyCapture();
+    mergeSettingsPatch({
+      hotkey_paste_modifier: "",
+      hotkey_paste_key: "",
+    });
+    void (async () => {
+      try {
+        await saveSettings();
+        showHotkeyError("");
+        refreshPasteDisplay();
+      } catch {
+        showHotkeyError(S.settingsHotkeySaveFailed);
+      }
+    })();
+  });
+  const onCaptureAbort = () => {
+    if (capturingHotkey) stopHotkeyCapture();
+  };
+  window.addEventListener("blur", onCaptureAbort);
+  window.addEventListener("hashchange", onCaptureAbort);
+  hotkeyPageCleanup = () => {
+    window.removeEventListener("blur", onCaptureAbort);
+    window.removeEventListener("hashchange", onCaptureAbort);
+    if (capturingHotkey) stopHotkeyCapture();
+    else setEngineCapture(false);
+  };
   const hkBody = el("div", "spc-card-body");
   hkBody.append(hkMain);
   const hkHead = el("div", "spc-card__head");

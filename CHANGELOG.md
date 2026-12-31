@@ -4,6 +4,14 @@ Voxera の変更点を記録します。公開リリースは [Voxera-releases](
 
 **公開リリース本文の言語: 日本語のみ**。利用者向けの文章を `release-notes/vX.Y.Z.md` に書き、`publish_github_release.ps1 -NotesFile` で掲載します。内部メモは [`docs/RELEASE_NOTES_ja.md`](docs/RELEASE_NOTES_ja.md)。
 
+## [1.1.3](https://github.com/owaso30/Voxera-releases/releases/tag/v1.1.3) — 2026-12-31
+
+### 改善
+- **ファイル名・バージョン番号を含む文の IME 変換** — 拡張子付きのファイル名やバージョン番号を含む文でも、途中確定せず OS 標準 IME で変換できるようにしました。
+- **メールアドレスと日付の表記** — アットマークを含む発話や年月日の区切りを、普段使う表記へ整えやすくしました。
+- **ショートカット設定** — 録音ショートカットの設定を揃え、IME を一時的にオフにする専用ショートカットを追加しました。
+- **アップデート進捗の表示** — 同じ進捗が二重に出ないようにしました。
+
 ## [1.1.2](https://github.com/owaso30/Voxera-releases/releases/tag/v1.1.2) — 2026-12-31
 
 ### 改善

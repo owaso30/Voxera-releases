@@ -1480,6 +1480,8 @@ def _output_language_allows_os_ime() -> bool:
 
 def _text_allows_os_ime(text: str) -> bool:
     src = text or ""
+    if "@" in src or "＠" in src:
+        return False
     if not _KANA_RE.search(src) and not _KANJI_RE.search(src):
         return False
     return _output_language_allows_os_ime()
@@ -1498,7 +1500,11 @@ _MIXED_TOKEN_RE = re.compile(
 
 def has_latin_japanese_mix(text: str) -> bool:
     src = unicodedata.normalize("NFKC", text or "")
-    return bool(_MIXED_LATIN_RE.search(src) and _MIXED_JP_RE.search(src))
+    if not _MIXED_JP_RE.search(src):
+        return False
+    if _MIXED_LATIN_RE.search(src):
+        return True
+    return bool(_ASCII_VERSION_SPAN_RE.search(src))
 
 
 def split_latin_japanese_segment_spans(
@@ -1508,26 +1514,49 @@ def split_latin_japanese_segment_spans(
     src = unicodedata.normalize("NFKC", text or "")
     if not src or "\n" in src or "\r" in src or "\t" in src:
         return None
+    from core.spoken_literals import find_ascii_filename_spans
+
+    file_spans = _ascii_uncommitted_spans(src, find_ascii_filename_spans(src))
     raw: list[tuple[str, str, int, int]] = []
-    for m in _MIXED_TOKEN_RE.finditer(src):
-        tok = m.group(0)
-        if tok.isspace():
-            kind = "space"
-        elif _MIXED_LATIN_RE.search(tok) and re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", tok):
-            kind = "latin"
-        elif tok.isdigit():
-            kind = "digit"
-        elif _MIXED_JP_RE.search(tok) or all(
-            ch in "ー々〆ヵヶ、。！？!?.,-" for ch in tok
-        ):
-            kind = "jp"
-        else:
-            return None
+
+    def _append_token(kind: str, tok: str, start: int, end: int) -> None:
         if raw and raw[-1][0] == kind and kind in ("jp", "latin"):
             prev = raw[-1]
-            raw[-1] = (kind, prev[1] + tok, prev[2], m.end())
+            raw[-1] = (kind, prev[1] + tok, prev[2], end)
         else:
-            raw.append((kind, tok, m.start(), m.end()))
+            raw.append((kind, tok, start, end))
+
+    def _tokenize_range(start: int, end: int) -> bool:
+        chunk = src[start:end]
+        for m in _MIXED_TOKEN_RE.finditer(chunk):
+            tok = m.group(0)
+            abs_start = start + m.start()
+            abs_end = start + m.end()
+            if tok.isspace():
+                kind = "space"
+            elif _MIXED_LATIN_RE.search(tok) and re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", tok):
+                kind = "latin"
+            elif tok.isdigit():
+                kind = "digit"
+            elif _MIXED_JP_RE.search(tok) or all(
+                ch in "ー々〆ヵヶ、。！？!?.,-" for ch in tok
+            ):
+                kind = "jp"
+            else:
+                return False
+            _append_token(kind, tok, abs_start, abs_end)
+        return True
+
+    pos = 0
+    for file_start, file_end in file_spans:
+        if file_start < pos:
+            continue
+        if file_start > pos and not _tokenize_range(pos, file_start):
+            return None
+        raw.append(("ascii", src[file_start:file_end], file_start, file_end))
+        pos = file_end
+    if pos < len(src) and not _tokenize_range(pos, len(src)):
+        return None
     merged: list[tuple[str, str, int, int]] = []
     for kind, tok, start, end in raw:
         if (
@@ -1603,8 +1632,45 @@ def _paste_committed_text(text: str) -> bool:
         return False
 
 
+_UNCOMMITTED_FILENAME_RE = re.compile(
+    r"[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9][A-Za-z0-9_-]*)*\.[A-Za-z][A-Za-z0-9]*"
+)
+_UNCOMMITTED_VERSION_RE = re.compile(
+    r"(?:[A-Za-z][A-Za-z0-9_-]*)?\d+(?:\.\d+)+"
+)
+_ASCII_VERSION_SPAN_RE = re.compile(
+    r"(?<![A-Za-z0-9_])"
+    r"(?:[A-Za-z][A-Za-z0-9_-]*)?\d+(?:\.\d+)+"
+    r"(?![A-Za-z0-9_])"
+)
+
+
+def _is_uncommitted_filename_token(token: str) -> bool:
+    if not token:
+        return False
+    return bool(
+        _UNCOMMITTED_FILENAME_RE.fullmatch(token)
+        or _UNCOMMITTED_VERSION_RE.fullmatch(token)
+    )
+
+
+def _ascii_uncommitted_spans(
+    src: str,
+    file_spans: list[tuple[int, int]],
+) -> list[tuple[int, int]]:
+    spans = list(file_spans)
+    occupied = list(file_spans)
+    for m in _ASCII_VERSION_SPAN_RE.finditer(src or ""):
+        if any(start < m.end() and m.start() < end for start, end in occupied):
+            continue
+        spans.append((m.start(), m.end()))
+        occupied.append((m.start(), m.end()))
+    spans.sort()
+    return spans
+
+
 def mixed_latin_can_stay_uncommitted(text: str) -> bool:
-    """先頭大文字の英単語と、そのあいだの半角スペースなら未確定のまま混ぜられる。"""
+    """先頭大文字の英単語、または小文字ファイル名なら未確定のまま混ぜられる。"""
     segs = split_latin_japanese_segments(text)
     if not segs:
         return False
@@ -1614,6 +1680,10 @@ def mixed_latin_can_stay_uncommitted(text: str) -> bool:
         if kind == "latin":
             if (not tok.isalpha()) or (not tok[0].isupper()):
                 return False
+            saw_latin = True
+            prev_kind = kind
+            continue
+        if kind == "ascii" and _is_uncommitted_filename_token(tok):
             saw_latin = True
             prev_kind = kind
             continue
@@ -1693,6 +1763,99 @@ def _send_latin_uncommitted(token: str) -> bool:
     return _restore_hiragana_after_latin()
 
 
+def _caps_lock_on() -> bool:
+    try:
+        return bool(ctypes.windll.user32.GetKeyState(0x14) & 1)
+    except Exception:
+        return False
+
+
+def _set_ime_alnum_keep_open() -> bool:
+    """未確定を保ったまま半角英数モードへ切り替える。IME は開いたままにする。"""
+    target = int((_ime_lock or {}).get("hwnd") or _resolve_ime_target() or 0)
+    if not target:
+        return False
+    imm32 = ctypes.windll.imm32
+    himc = imm32.ImmGetContext(target)
+    ok = False
+    if himc:
+        try:
+            conv = wintypes.DWORD(0)
+            sentence = wintypes.DWORD(0)
+            if imm32.ImmGetConversionStatus(himc, ctypes.byref(conv), ctypes.byref(sentence)):
+                mode = (int(conv.value) | IME_CMODE_ROMAN) & ~(
+                    IME_CMODE_NATIVE | IME_CMODE_KATAKANA | IME_CMODE_FULLSHAPE
+                )
+                ok = bool(imm32.ImmSetConversionStatus(himc, mode, int(sentence.value)))
+            imm32.ImmSetOpenStatus(himc, 1)
+        finally:
+            imm32.ImmReleaseContext(target, himc)
+    ime_hwnd = _ime_hwnd_for_target(target)
+    if ime_hwnd:
+        mode_now = _ime_control(ime_hwnd, IMC_GETCONVERSIONMODE, 0) or 0
+        new_mode = (int(mode_now) | IME_CMODE_ROMAN) & ~(
+            IME_CMODE_NATIVE | IME_CMODE_KATAKANA | IME_CMODE_FULLSHAPE
+        )
+        _ime_control(ime_hwnd, IMC_SETCONVERSIONMODE, new_mode)
+        _ime_control(ime_hwnd, IMC_SETOPENSTATUS, 1)
+        ok = True
+    time.sleep(0.06)
+    return ok
+
+
+def _send_filename_uncommitted(token: str) -> bool:
+    """半角英数モードで小文字と無修飾ピリオドを未確定のまま送る。"""
+    if not _is_uncommitted_filename_token(token) or _caps_lock_on():
+        return False
+    try:
+        for ch in token:
+            if ch == ".":
+                _send_vk(VK_OEM_PERIOD)
+            elif "A" <= ch <= "Z":
+                _send_shifted_vk(ord(ch))
+            elif "a" <= ch <= "z":
+                _send_vk(ord(ch.upper()))
+            elif "0" <= ch <= "9":
+                _send_vk(ord(ch))
+            elif ch == "-":
+                _send_vk(VK_OEM_MINUS)
+            elif ch == "_":
+                return False
+            else:
+                return False
+        time.sleep(0.04)
+        return True
+    except Exception as e:
+        logger.warning("uncommitted filename send failed: %s", e)
+        return False
+
+
+def _start_filename_composition_seed() -> bool:
+    """先頭がファイル名のとき、未確定を開始する仮の「ｋ」を置く。"""
+    try:
+        _send_vk(ord("K"))
+        time.sleep(0.06)
+        return True
+    except Exception as e:
+        logger.warning("filename composition seed failed: %s", e)
+        return False
+
+
+def _remove_filename_composition_seed() -> bool:
+    """仮の先頭「ｋ」を消し、続きを文末へ足せる位置へ戻す。"""
+    try:
+        _send_vk(0x24)  # Home
+        time.sleep(0.04)
+        _send_vk(0x2E)  # Delete
+        time.sleep(0.04)
+        _send_vk(0x23)  # End
+        time.sleep(0.04)
+        return True
+    except Exception as e:
+        logger.warning("filename composition seed removal failed: %s", e)
+        return False
+
+
 def _send_alnum_halfwidth_space() -> bool:
     """英数サブモード中の Space は変換せず半角スペースを未確定のまま入れる。"""
     try:
@@ -1726,6 +1889,10 @@ def try_feed_os_ime_mixed_uncommitted(text: str) -> bool:
             composition_chars += len(tok)
             planned.append(("latin", tok))
             continue
+        if kind == "ascii" and _is_uncommitted_filename_token(tok):
+            composition_chars += len(tok)
+            planned.append(("filename", tok))
+            continue
         if kind == "space":
             composition_chars += len(tok)
             planned.append(("space", tok))
@@ -1735,6 +1902,9 @@ def try_feed_os_ime_mixed_uncommitted(text: str) -> bool:
         logger.warning("OS IME paste fallback reason=%s", "ime_composition_too_long")
         return False
     if not planned or not any(kind == "jp" for kind, _ in planned):
+        return False
+    if any(kind == "filename" for kind, _ in planned) and _caps_lock_on():
+        logger.warning("OS IME paste fallback reason=%s", "ime_capslock_on")
         return False
 
     if not _wait_for_modifiers_released():
@@ -1754,14 +1924,25 @@ def try_feed_os_ime_mixed_uncommitted(text: str) -> bool:
 
     started = False
     in_alnum = False
+    seed_pending = bool(planned and planned[0][0] == "filename")
+
+    def _fail_after_start() -> bool:
+        if started:
+            _set_ime_send_status(IME_SEND_PARTIAL)
+            _cancel_ime_composition()
+        return False
+
     try:
+        if seed_pending:
+            started = True
+            if not _start_filename_composition_seed():
+                return _fail_after_start()
         for kind, payload in planned:
             started = True
             if kind == "jp":
                 if in_alnum and not _restore_hiragana_after_latin():
                     logger.warning("OS IME uncommitted restore before japanese failed")
-                    _cancel_ime_composition()
-                    return False
+                    return _fail_after_start()
                 in_alnum = False
                 ready, reason = ensure_ime_hiragana_ready()
                 if (not ready) or (not send_romaji_keys(payload)):
@@ -1769,26 +1950,34 @@ def try_feed_os_ime_mixed_uncommitted(text: str) -> bool:
                         "OS IME uncommitted japanese failed reason=%s",
                         reason if not ready else "ime_romaji_send_failed",
                     )
-                    _cancel_ime_composition()
-                    return False
+                    return _fail_after_start()
             elif kind == "latin":
                 if not _send_latin_letters_uncommitted(payload):
                     logger.warning("OS IME uncommitted latin failed")
-                    _cancel_ime_composition()
-                    return False
+                    return _fail_after_start()
+                in_alnum = True
+            elif kind == "filename":
+                if not _set_ime_alnum_keep_open():
+                    logger.warning("OS IME uncommitted filename mode failed")
+                    return _fail_after_start()
+                if not _send_filename_uncommitted(payload):
+                    logger.warning("OS IME uncommitted filename failed")
+                    return _fail_after_start()
+                if seed_pending:
+                    if not _remove_filename_composition_seed():
+                        logger.warning("OS IME uncommitted filename seed removal failed")
+                        return _fail_after_start()
+                    seed_pending = False
                 in_alnum = True
             elif kind == "space":
                 if (not in_alnum) or (not _send_alnum_halfwidth_space()):
                     logger.warning("OS IME uncommitted space failed")
-                    _cancel_ime_composition()
-                    return False
+                    return _fail_after_start()
             else:
-                _cancel_ime_composition()
-                return False
+                return _fail_after_start()
         if in_alnum and not _restore_hiragana_after_latin():
             logger.warning("OS IME uncommitted restore before convert failed")
-            _cancel_ime_composition()
-            return False
+            return _fail_after_start()
         time.sleep(_SPACE_WAIT_SEC)
         _send_vk(VK_SPACE)
         _wait_for_ime_settle()
@@ -1796,16 +1985,16 @@ def try_feed_os_ime_mixed_uncommitted(text: str) -> bool:
         return True
     except Exception as e:
         logger.warning("OS IME uncommitted mixed failed: %s", e)
-        if started:
-            _set_ime_send_status(IME_SEND_PARTIAL)
-            _cancel_ime_composition()
-        return False
+        return _fail_after_start()
 
 
 def try_feed_os_ime_mixed(text: str) -> bool:
-    """先頭大文字の英字混在は未確定のまま 1 回変換する。それ以外は英字を貼り付ける。"""
+    """先頭大文字の英字や小文字ファイル名は未確定のまま 1 回変換する。それ以外は英字を貼り付ける。"""
     if mixed_latin_can_stay_uncommitted(text):
-        return try_feed_os_ime_mixed_uncommitted(text)
+        if try_feed_os_ime_mixed_uncommitted(text):
+            return True
+        if ime_send_status() != IME_SEND_UNSENT:
+            return False
     prepared = prepare_mixed_ime_segments(text)
     if not prepared:
         logger.warning("OS IME paste fallback reason=%s", "ime_mixed_unprepared")
@@ -1900,7 +2089,7 @@ def try_feed_os_ime(text: str) -> bool:
     """成功したら True。失敗時は何も確定入力せず False（呼び出し側で貼り付け）。
 
     全文を 1 回の未確定文字列として送り、Space を 1 回だけ送る。Enter は送らない。
-    先頭大文字の英字混在は英字も未確定のまま 1 回変換する。それ以外の英字混在は英字を貼り付ける。
+    先頭大文字の英字や小文字ファイル名は未確定のまま 1 回変換する。それ以外の英字混在は英字を貼り付ける。
     """
     src = text or ""
     global _ime_lock, _ime_need_stable_confirm, _ime_feed_active
@@ -1992,6 +2181,31 @@ def inject_normal_text(text: str) -> bool:
             return True
     except Exception as e:
         logger.debug("slash symbol normalize: %s", e)
+    try:
+        from core.spoken_literals import (
+            needs_literal_paste,
+            repair_spoken_literals,
+            spoken_at_symbol,
+        )
+
+        repaired = repair_spoken_literals(t)
+        alone_at = spoken_at_symbol(repaired)
+        if alone_at is not None:
+            inject_text(alone_at)
+            return True
+        if needs_literal_paste(repaired):
+            pasted = repaired
+            try:
+                from core.dictionary import dictionary_manager
+
+                pasted = dictionary_manager.apply(repaired) or repaired
+            except Exception as e:
+                logger.debug("literal paste dictionary: %s", e)
+            inject_text(pasted)
+            return False
+        t = repaired
+    except Exception as e:
+        logger.debug("literal normalize: %s", e)
     try:
         if _text_allows_os_ime(t) and try_feed_os_ime(t):
             return True
