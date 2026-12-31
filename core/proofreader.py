@@ -217,6 +217,34 @@ _JA_SCRIPT_CHAR = re.compile(r'[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FFF]')
 _NUMERIC_COMMA_PERIOD = re.compile(
     r'\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+',
 )
+_JA_PROTECT_SPAN = re.compile(
+    r'https?://[A-Za-z0-9._~:/?#\[\]@!$&\'()*+,;=%\-]+'
+    r'|[A-Za-z][A-Za-z0-9]*(?:[+\-_.][A-Za-z0-9]+)+(?:\.[A-Za-z][A-Za-z0-9]*)*'
+    r'|[A-Za-z]+\.[A-Za-z][A-Za-z0-9.]*'
+    r'|\d+(?:-\d+)+'
+    r'|\d{1,3}(?:,\d{3})+(?:\.\d+)?[A-Za-z]{0,4}'
+    r'|\d+(?:\.\d+)?[A-Za-z]{0,4}'
+    r'|\.{3}|…',
+)
+_JA_GREETING_ONLY = frozenset(
+    {
+        'こんにちは',
+        'こんばんは',
+        'おはよう',
+        'おはようございます',
+        'ありがとう',
+        'ありがとうございます',
+        'すみません',
+        'ごめんなさい',
+        'さようなら',
+        'お疲れ',
+        'お疲れさま',
+        'お疲れ様',
+        'はい',
+        'いいえ',
+        '了解',
+    }
+)
 
 _WESTERN_LANGS = frozenset({'en', 'de', 'fr', 'es', 'pt', 'ru'})
 
@@ -228,7 +256,8 @@ def _apply_numeric_placeholders(text: str) -> tuple[str, list[str]]:
         masks.append(m.group(0))
         return f'__VNUM{len(masks) - 1}__'
 
-    return _NUMERIC_COMMA_PERIOD.sub(_repl, text), masks
+    protected = _JA_PROTECT_SPAN.sub(_repl, text)
+    return _NUMERIC_COMMA_PERIOD.sub(_repl, protected), masks
 
 
 def _restore_numeric_placeholders(text: str, masks: list[str]) -> str:
@@ -273,6 +302,41 @@ def _cleanup_ja_address_punctuation(text: str) -> str:
     t = re.sub(_JA_STREET_NUMBER, lambda m: _normalize_ja_street_number(m.group(0)), t)
     t = re.sub(rf'({_JA_STREET_NUMBER}|[0-9]+(?:-[0-9]+)+)[。．.]+$', r'\1', t)
     return t
+
+
+def _collapse_ja_consecutive_punct(text: str) -> str:
+    t = text or ''
+    prev = None
+    while prev != t:
+        prev = t
+        t = t.replace('、,', '、').replace(',、', '、')
+        t = t.replace('、、', '、').replace(',,', ',')
+        t = t.replace('。。', '。').replace('．。', '。').replace('。.','。')
+        t = re.sub(r'[?？]+[。．.]+', '？', t)
+        t = re.sub(r'[!！]+[。．.]+', '！', t)
+        t = t.replace('?。', '？').replace('？。', '？')
+        t = t.replace('!。', '！').replace('！。', '！')
+    return t
+
+
+def format_ja_common(text: str, *, close_endings: bool = True) -> str:
+    """日本語の共通整形。保護 → 全半角 → 連続記号 → 任意で文末。冪等。"""
+    if not text:
+        return text
+    t = _normalize_punct_ja(text)
+    t = _collapse_ja_consecutive_punct(t)
+    t = _ja_reflow_instruct_punctuation(t)
+    t = _ja_normalize_question_ending(t)
+    t = _collapse_ja_consecutive_punct(t)
+    if close_endings:
+        t = TextProofreader._fix_ending(t)
+    t = _cleanup_ja_address_punctuation(t)
+    return _collapse_ja_consecutive_punct(t)
+
+
+def format_ja_live_segment(text: str) -> str:
+    """ライブ確定区間向け。開いた末尾は句点化しない。"""
+    return format_ja_common(text, close_endings=False)
 
 
 def _normalize_punct_ja(text: str) -> str:
@@ -740,10 +804,7 @@ class TextProofreader:
         if not text:
             return text
         if lang == 'ja':
-            text = _ja_reflow_instruct_punctuation(text)
-            text = _ja_normalize_question_ending(text)
-            text = TextProofreader._fix_ending(text)
-            return _cleanup_ja_address_punctuation(text)
+            return format_ja_common(text, close_endings=True)
         if lang == 'zh':
             text = _zh_normalize_question_ending(text)
             return TextProofreader._fix_punctuation_zh(text)
@@ -752,10 +813,7 @@ class TextProofreader:
             return TextProofreader._fix_punctuation_ko(text)
         if lang == 'auto':
             if re.search(r'[\u3040-\u309F\u30A0-\u30FF]', text):
-                text = _ja_reflow_instruct_punctuation(text)
-                text = _ja_normalize_question_ending(text)
-                text = TextProofreader._fix_ending(text)
-                return _cleanup_ja_address_punctuation(text)
+                return format_ja_common(text, close_endings=True)
             if re.search(r'[\uAC00-\uD7AF]', text):
                 text = _ko_normalize_question_ending(text)
                 return TextProofreader._fix_punctuation_ko(text)
@@ -774,27 +832,36 @@ class TextProofreader:
     @staticmethod
     def _fix_ending(text: str) -> str:
         """文末の句点を補完・正規化する。"""
-        text = _RE_JA_TE_COMMA_TAIL.sub(r'\1。', text.rstrip())
-        if not text:
+        raw = (text or '').rstrip()
+        if not raw:
             return text
-        # 次文へ続く末尾「、」（「〜すると、副作用が〜」等）は閉じない
-        if text.endswith('、') or text.endswith(','):
-            return text
-
-        has_comma = '、' in text
-        text = re.sub(r'[、，]+$', '。', text)
-        stripped = re.sub(r'[。.]+$', '', text)
-
-        if has_comma:
-            if _ja_sentence_already_closed_by_terminal_punct(stripped):
-                return _maybe_close_ja_te_de_period(stripped)
-            return _maybe_close_ja_te_de_period(stripped + '。')
-        if _SENTENCE_ENDINGS.search(stripped):
-            if text[-1] not in '。！？!?.':
-                return _maybe_close_ja_te_de_period(stripped + '。')
-        else:
-            text = stripped
-        return _maybe_close_ja_te_de_period(text)
+        ended_with_comma = raw.endswith(('、', ','))
+        core = raw.rstrip('、，,')
+        if _ja_sentence_already_closed_by_terminal_punct(core):
+            return core
+        stripped = re.sub(r'[。.]+$', '', core)
+        if not stripped:
+            return ''
+        if stripped in _JA_GREETING_ONLY:
+            return stripped
+        complete = bool(_SENTENCE_ENDINGS.search(stripped)) or bool(
+            re.search(
+                r'(?:ください|下さい|なさい|願いします|願いいたします|お願いします)$',
+                stripped,
+            )
+        )
+        te_request = (
+            stripped[-1:] in 'てで'
+            and not _ja_skip_period_after_te(stripped)
+        )
+        if ended_with_comma:
+            # 終端の読点は未完の接続として落とし、読点の有無だけでは句点化しない。
+            if complete:
+                return stripped + '。'
+            return stripped
+        if complete or te_request:
+            return stripped + '。'
+        return stripped
 
     # ---------------------------------------------------------------------------
     # LLM 校正

@@ -362,12 +362,19 @@ def inject_text(text: str) -> None:
     try:
         pyperclip.copy(text)
         time.sleep(0.03)
-        if CLIPBOARD_MARKER in pyperclip.paste():
+        pasted = pyperclip.paste()
+        if CLIPBOARD_MARKER in (pasted or ""):
             cleanup_clipboard_markers()
             pyperclip.copy(text)
             time.sleep(0.03)
-    except Exception:
-        pass
+            pasted = pyperclip.paste()
+        if pasted != text:
+            raise InjectionError("clipboard write mismatch")
+    except InjectionError:
+        raise
+    except Exception as e:
+        logger.error("inject_text: clipboard write failed: %s", e, exc_info=True)
+        raise InjectionError(str(e)) from e
 
     try:
         send_key('ctrl+v')

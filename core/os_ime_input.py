@@ -6,9 +6,11 @@ from __future__ import annotations
 
 import ctypes
 import logging
+import os
 import re
 import time
 import unicodedata
+import uuid
 from ctypes import wintypes
 from typing import Any
 
@@ -61,10 +63,37 @@ _IME_SETTLE_STABLE_POLLS = 4
 _IME_SETTLE_TIMEOUT_SEC = 2.0
 MAPVK_VK_TO_VSC = 0
 LANG_JAPANESE = 0x11
+GA_ROOT = 2
+GCS_COMPREADSTR = 0x0001
+GCS_COMPSTR = 0x0008
+WM_GETTEXTLENGTH = 0x000E
+_IME_UI_CLASS_RE = re.compile(r"ime|cicero|msctfime|candidate", re.I)
+_IME_UI_PROCESS_NAMES = frozenset({"textinputhost.exe", "ctfmon.exe"})
 
-_IFE_CLSID = "{46b73c9c-0e62-41ee-86c0-2f8997777f48}"
-_IFE_IID = "{019F7153-E6DB-11D0-83C3-00C04FDDB82E}"
+_IFE_CLSID = "{46B73C9C-0E62-41EE-86C0-2F8997777F48}"
+_IFE_IID = "{019F7152-E6DB-11D0-83C3-00C04FDDB82E}"
 _ife_probe: dict[str, Any] | None = None
+
+IME_SEND_UNSENT = "unsent"
+IME_SEND_PARTIAL = "partial_or_unknown"
+IME_SEND_CONFIRMED = "confirmed"
+_ime_send_status = IME_SEND_UNSENT
+_ime_lock: dict[str, int] | None = None
+_ime_diag_recording_id = ""
+_ime_need_stable_confirm = True
+_ime_skip_fallback_paste = False
+_ime_feed_active = False
+
+_IME_PROTECTED_SPAN_RE = re.compile(
+    r"https?://[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%\-]+"
+    r"|[A-Za-z][A-Za-z0-9]*(?:[+\-_.][A-Za-z0-9]+)*(?:[ ][A-Za-z][A-Za-z0-9]*(?:[+\-_.][A-Za-z0-9]+)*)*"
+    r"|\d+(?:-\d+)+"
+    r"|\d{1,3}(?:,\d{3})+(?:\.\d+)?[A-Za-z]{0,4}"
+    r"|\d+(?:\.\d+)?[A-Za-z]{0,4}"
+)
+_STABLE_CONFIRM_POLLS = 3
+_STABLE_CONFIRM_SEC = 0.02
+_VOWELS = frozenset("aeiou")
 
 _YOON: dict[str, str] = {
     "きゃ": "kya",
@@ -315,68 +344,106 @@ def kata_to_hira(text: str) -> str:
 
 
 def probe_ifelanguage() -> dict[str, Any]:
-    """IFELanguage の生成可否と GetPhonetic 可否を一度だけ実測する。"""
+    """IFELanguage の生成可否と実 GetPhonetic を一度だけ実測する。"""
     global _ife_probe
     if _ife_probe is not None:
         return dict(_ife_probe)
-    result: dict[str, Any] = {
-        "created": False,
-        "get_phonetic": False,
-        "error": "",
-        "sample": "",
-        "elapsed_ms": 0.0,
-    }
-    t0 = time.perf_counter()
     try:
-        import pythoncom
-        import pywintypes
+        from core.ife_language import probe_ife_language
 
-        pythoncom.CoInitialize()
-        clsid = pywintypes.IID(_IFE_CLSID)
-        unk = pythoncom.CoCreateInstance(
-            clsid,
-            None,
-            pythoncom.CLSCTX_INPROC_SERVER,
-            pythoncom.IID_IUnknown,
-        )
-        result["created"] = unk is not None
-        try:
-            iid = pywintypes.IID(_IFE_IID)
-            unk.QueryInterface(iid)
-            result["get_phonetic"] = True
-        except Exception as e:
-            result["error"] = f"QueryInterface IFELanguage failed: {e}"
+        result = probe_ife_language()
     except Exception as e:
-        result["error"] = str(e)
-    result["elapsed_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
+        result = {
+            "created": False,
+            "get_phonetic": False,
+            "error": str(e),
+            "sample": "",
+            "elapsed_ms": 0.0,
+        }
     _ife_probe = result
     logger.info(
         "ifelanguage probe created=%s phonetic=%s ms=%s err=%s",
-        result["created"],
-        result["get_phonetic"],
-        result["elapsed_ms"],
-        result["error"],
+        result.get("created"),
+        result.get("get_phonetic"),
+        result.get("elapsed_ms"),
+        result.get("error"),
     )
     return dict(result)
 
 
-_IKU_KEEP_BEFORE_RE = re.compile(r"(?:に|へ|まで|から|て)$")
+def ime_send_status() -> str:
+    return _ime_send_status
 
 
-def _rewrite_ime_reading_surface(src: str) -> str:
+def _set_ime_send_status(status: str) -> None:
+    global _ime_send_status
+    _ime_send_status = status
+
+
+def begin_ime_diag_session(recording_id: str | None = None) -> str:
+    """録音単位の診断 ID を開始する。本文は既定ログに出さない。"""
+    global _ime_diag_recording_id, _ime_need_stable_confirm, _ime_skip_fallback_paste
+    _ime_diag_recording_id = (recording_id or "").strip() or uuid.uuid4().hex[:12]
+    _ime_need_stable_confirm = True
+    _ime_skip_fallback_paste = False
+    _set_ime_send_status(IME_SEND_UNSENT)
+    _ime_diag("session_begin")
+    return _ime_diag_recording_id
+
+
+def _mark_target_changed() -> None:
+    global _ime_skip_fallback_paste
+    _ime_skip_fallback_paste = True
+    _ime_diag("target_changed")
+
+
+def _ime_diag_enabled() -> bool:
+    flag = (os.environ.get("VOXERA_IME_DIAG") or "").strip().lower()
+    return flag in ("1", "true", "yes", "on")
+
+
+def _ime_diag(event: str, **fields: Any) -> None:
+    if not _ime_diag_enabled() and event not in (
+        "fail",
+        "clipboard_fail",
+        "target_changed",
+        "partial",
+    ):
+        logger.debug("ime diag id=%s event=%s", _ime_diag_recording_id or "-", event)
+        return
+    safe: dict[str, Any] = {}
+    body_ok = (os.environ.get("VOXERA_IME_DIAG_BODY") or "").strip() in ("1", "true", "yes")
+    for key, value in fields.items():
+        if key in ("text", "body", "romaji", "span", "clipboard") and not body_ok:
+            safe[f"{key}_len"] = len(str(value or ""))
+            continue
+        safe[key] = value
+    logger.info(
+        "ime diag id=%s event=%s %s",
+        _ime_diag_recording_id or "-",
+        event,
+        " ".join(f"{k}={v}" for k, v in safe.items()),
+    )
+
+
+_IKU_KEEP_BEFORE_RE = re.compile(r"(?:に|へ|まで|から|て|[0-9]|[A-Za-z])$")
+
+
+def _rewrite_ime_reading_surface(src: str, *, prefix: str = "") -> str:
     """pykakasi が文脈を見ずに誤読する表記を、IME 用の読みへ寄せる。"""
     text = src or ""
     if not text:
         return ""
     # 漢字の「今日は」「今晚は」は日付・夜の意味。挨拶のかな表記は触らない。
     text = text.replace("今日は", "きょうは").replace("今晚は", "こんばんは")
+    lead = prefix or ""
     out: list[str] = []
     i = 0
     n = len(text)
     while i < n:
         if text.startswith("行っ", i):
-            before = text[:i]
-            prev = text[i - 1] if i else ""
+            before = lead + text[:i]
+            prev = before[-1] if before else ""
             prev_kanji = bool(prev and _KANJI_RE.match(prev))
             keep_iku = bool(_IKU_KEEP_BEFORE_RE.search(before))
             if (not prev_kanji) and (not keep_iku):
@@ -388,13 +455,107 @@ def _rewrite_ime_reading_surface(src: str) -> str:
     return "".join(out)
 
 
-def to_hiragana(text: str) -> str:
-    """漢字かな交じりをひらがなへ。失敗時は空文字。"""
-    src = unicodedata.normalize("NFKC", text or "")
-    if not src:
+def _nfkc_compact(text: str) -> str:
+    return unicodedata.normalize("NFKC", text or "").replace(" ", "").replace("\u3000", "")
+
+
+def _restore_protected_spans(original: str, phonetic: str) -> str | None:
+    """IFE 読みの全角英数字を原文 span に戻して再結合する。照合失敗なら None。"""
+    orig = original or ""
+    phon = phonetic or ""
+    if not orig:
         return ""
-    src = _rewrite_ime_reading_surface(src)
-    probe_ifelanguage()
+    if not _IME_PROTECTED_SPAN_RE.search(orig):
+        converted = kata_to_hira(phon)
+        if _KANJI_RE.search(converted):
+            return None
+        return converted
+
+    out: list[str] = []
+    i = 0
+    j = 0
+    n = len(orig)
+    while i < n:
+        match = _IME_PROTECTED_SPAN_RE.match(orig, i)
+        if match:
+            span = match.group(0)
+            target = _nfkc_compact(span)
+            acc = ""
+            j2 = j
+            while j2 < len(phon) and _nfkc_compact(acc) != target:
+                acc += phon[j2]
+                j2 += 1
+            if _nfkc_compact(acc) != target:
+                return None
+            out.append(span)
+            i = match.end()
+            j = j2
+            continue
+        next_match = _IME_PROTECTED_SPAN_RE.search(orig, i)
+        end = next_match.start() if next_match else n
+        if next_match:
+            target = _nfkc_compact(next_match.group(0))
+            found = None
+            for k in range(j, len(phon) + 1):
+                rest = phon[k:]
+                acc = ""
+                for ch in rest:
+                    acc += ch
+                    if _nfkc_compact(acc) == target:
+                        found = k
+                        break
+                    if len(_nfkc_compact(acc)) > len(target):
+                        break
+                if found is not None:
+                    break
+            if found is None:
+                return None
+            piece = kata_to_hira(phon[j:found])
+            if _KANJI_RE.search(piece):
+                return None
+            out.append(piece)
+            j = found
+        else:
+            piece = kata_to_hira(phon[j:])
+            if _KANJI_RE.search(piece):
+                return None
+            out.append(piece)
+            j = len(phon)
+        i = end
+    converted = "".join(out)
+    if _KANJI_RE.search(converted):
+        return None
+    return converted
+
+
+def _ife_hiragana(
+    src: str,
+    *,
+    context: str | None = None,
+    span_start: int | None = None,
+    span_len: int | None = None,
+) -> str:
+    try:
+        from core.ife_language import ife_get_phonetic
+    except Exception:
+        return ""
+    try:
+        if context is not None and span_start is not None and span_len is not None:
+            phonetic = ife_get_phonetic(context, start=int(span_start) + 1, length=int(span_len))
+            original = src
+        else:
+            phonetic = ife_get_phonetic(src, start=1, length=-1)
+            original = src
+        if not phonetic:
+            return ""
+        restored = _restore_protected_spans(original, phonetic)
+        return restored or ""
+    except Exception as e:
+        logger.debug("IFELanguage reading failed: %s", e)
+        return ""
+
+
+def _pykakasi_hiragana(src: str) -> str:
     converted = ""
     try:
         from core.dictionary import _ja_hiragana_reading
@@ -406,8 +567,56 @@ def to_hiragana(text: str) -> str:
     if not converted:
         converted = kata_to_hira(src)
     converted = kata_to_hira(converted)
+    if converted and _IME_PROTECTED_SPAN_RE.search(src):
+        restored = _restore_protected_spans(src, converted)
+        if restored:
+            converted = restored
     if _KANJI_RE.search(converted):
         return ""
+    return converted
+
+
+def to_hiragana(
+    text: str,
+    *,
+    context: str | None = None,
+    span_start: int | None = None,
+    span_len: int | None = None,
+) -> str:
+    """漢字かな交じりをひらがなへ。IFELanguage を優先し、失敗時は pykakasi。"""
+    src = unicodedata.normalize("NFKC", text or "")
+    if not src:
+        return ""
+    ctx = unicodedata.normalize("NFKC", context) if context else None
+    prefix = ""
+    if ctx and span_start is not None:
+        prefix = ctx[: max(0, int(span_start))]
+    # 文脈付き IFE は原文のまま渡し、距離の「行った」を保つ。
+    if ctx and span_start is not None and span_len is not None:
+        converted = _ife_hiragana(
+            src,
+            context=ctx,
+            span_start=span_start,
+            span_len=span_len,
+        )
+        if converted:
+            _ime_diag("reading", source="ifelanguage_span", text=src)
+            return converted
+        rewritten = _rewrite_ime_reading_surface(src, prefix=prefix)
+        converted = _pykakasi_hiragana(rewritten)
+        _ime_diag("reading", source="pykakasi_span", text=src, ok=bool(converted))
+        return converted
+    src = _rewrite_ime_reading_surface(src)
+    if not _KANJI_RE.search(src) and not _IME_PROTECTED_SPAN_RE.search(src):
+        converted = kata_to_hira(src)
+        if converted and not _KANJI_RE.search(converted):
+            return converted
+    converted = _ife_hiragana(src)
+    if converted:
+        _ime_diag("reading", source="ifelanguage", text=src)
+        return converted
+    converted = _pykakasi_hiragana(src)
+    _ime_diag("reading", source="pykakasi", text=src, ok=bool(converted))
     return converted
 
 
@@ -582,31 +791,116 @@ def _vk_for_romaji_char(ch: str) -> tuple[int, bool] | None:
     return None
 
 
+def _window_class_name(hwnd: int) -> str:
+    if not hwnd:
+        return ""
+    try:
+        buf = ctypes.create_unicode_buffer(256)
+        ctypes.windll.user32.GetClassNameW(int(hwnd), buf, 256)
+        return buf.value or ""
+    except Exception:
+        return ""
+
+
+def _window_root(hwnd: int) -> int:
+    if not hwnd:
+        return 0
+    try:
+        root = int(ctypes.windll.user32.GetAncestor(int(hwnd), GA_ROOT) or 0)
+        return root or int(hwnd)
+    except Exception:
+        return int(hwnd)
+
+
+def _window_pid(hwnd: int) -> int:
+    if not hwnd:
+        return 0
+    try:
+        pid = wintypes.DWORD(0)
+        ctypes.windll.user32.GetWindowThreadProcessId(int(hwnd), ctypes.byref(pid))
+        return int(pid.value or 0)
+    except Exception:
+        return 0
+
+
+def _process_image_name(pid: int) -> str:
+    if not pid:
+        return ""
+    PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+    kernel32 = ctypes.windll.kernel32
+    handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
+    if not handle:
+        return ""
+    try:
+        size = wintypes.DWORD(260)
+        buf = ctypes.create_unicode_buffer(260)
+        if kernel32.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size)):
+            path = buf.value or ""
+            return path.rsplit("\\", 1)[-1].lower()
+        return ""
+    except Exception:
+        return ""
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def _is_ime_related_hwnd(hwnd: int) -> bool:
+    """候補ウィンドウや TextInputHost は入力対象の一部として扱う。"""
+    if not hwnd:
+        return False
+    cls = _window_class_name(hwnd)
+    if cls and _IME_UI_CLASS_RE.search(cls):
+        return True
+    return _process_image_name(_window_pid(hwnd)) in _IME_UI_PROCESS_NAMES
+
+
+def _ime_progress_hwnd() -> int:
+    locked = int((_ime_lock or {}).get("hwnd") or 0)
+    if locked:
+        return locked
+    return _focused_target_hwnd()
+
+
+def _read_imm_composition(target: int) -> tuple[bool, str]:
+    """IMM で未確定文字列を読む。(観測できたか, 文字列)。TSF で空なら観測不能。"""
+    if not target:
+        return False, ""
+    try:
+        imm32 = ctypes.windll.imm32
+        himc = imm32.ImmGetContext(int(target))
+        if not himc:
+            return False, ""
+        try:
+            for index in (GCS_COMPSTR, GCS_COMPREADSTR):
+                nbytes = int(imm32.ImmGetCompositionStringW(himc, int(index), None, 0) or 0)
+                if nbytes < 0:
+                    return False, ""
+                if nbytes > 0:
+                    buf = ctypes.create_unicode_buffer(nbytes // 2 + 2)
+                    imm32.ImmGetCompositionStringW(himc, int(index), buf, nbytes)
+                    text = buf.value or ""
+                    if text:
+                        return True, text
+            return True, ""
+        finally:
+            imm32.ImmReleaseContext(int(target), himc)
+    except Exception:
+        return False, ""
+
+
 def _ime_progress_snapshot() -> tuple[int, str]:
     """確定文字数と未確定文字列。取得できない項目は空で返す。"""
-    target = _focused_target_hwnd()
+    target = _ime_progress_hwnd()
     if not target:
         return 0, ""
     text_len = 0
     try:
-        text_len = int(ctypes.windll.user32.SendMessageW(int(target), 0x000E, 0, 0) or 0)
+        text_len = int(
+            ctypes.windll.user32.SendMessageW(int(target), WM_GETTEXTLENGTH, 0, 0) or 0
+        )
     except Exception:
         text_len = 0
-    comp = ""
-    try:
-        imm32 = ctypes.windll.imm32
-        himc = imm32.ImmGetContext(int(target))
-        if himc:
-            try:
-                nbytes = int(imm32.ImmGetCompositionStringW(himc, 8, None, 0) or 0)
-                if nbytes > 0:
-                    buf = ctypes.create_unicode_buffer(nbytes // 2 + 2)
-                    imm32.ImmGetCompositionStringW(himc, 8, buf, nbytes)
-                    comp = buf.value
-            finally:
-                imm32.ImmReleaseContext(int(target), himc)
-    except Exception:
-        comp = ""
+    _observable, comp = _read_imm_composition(target)
     return text_len, comp
 
 
@@ -635,12 +929,61 @@ def _wait_for_ime_settle(timeout_sec: float = _IME_SETTLE_TIMEOUT_SEC) -> None:
             pass
 
 
+def _romaji_first_mora_len(romaji: str) -> int:
+    src = romaji or ""
+    if not src:
+        return 0
+    if src.startswith("nn"):
+        return 2
+    for i, ch in enumerate(src):
+        if ch in _VOWELS:
+            return i + 1
+        if ch in ".,-?!":
+            return i + 1
+    return min(2, len(src))
+
+
+def _observe_first_mora(baseline: tuple[int, str]) -> str:
+    """最初の完全モーラ後の合成を観測する。IMM/TSF で読めないときは中断しない。"""
+    snap = (0, "")
+    observable = False
+    for _ in range(4):
+        target = _ime_progress_hwnd()
+        observable, comp = _read_imm_composition(target)
+        snap = _ime_progress_snapshot()
+        if comp:
+            snap = (snap[0], comp)
+            break
+        time.sleep(0.015)
+    _ime_diag(
+        "first_mora",
+        base_len=baseline[0],
+        now_len=snap[0],
+        comp_len=len(snap[1] or ""),
+        observable=int(bool(observable)),
+    )
+    if snap[1]:
+        return "composing"
+    # 合成が空でも、IME 自体は動いて未確定の「こ」を出していることがある。
+    # ImmGetContext 失敗や TSF で読めないときは送信を止めない。
+    return "unobserved"
+
+
 def send_romaji_keys(romaji: str) -> bool:
     """ローマ字キーだけ送り、Space 変換はしない。"""
     if not romaji or not _ROMAJI_OK_RE.match(romaji):
         return False
     try:
+        baseline = _ime_progress_snapshot()
+        mora_at = _romaji_first_mora_len(romaji)
+        sent = 0
+        observed = False
         for ch in romaji:
+            if not _ensure_locked_target_alive():
+                _mark_target_changed()
+                if sent:
+                    _set_ime_send_status(IME_SEND_PARTIAL)
+                return False
             mapped = _vk_for_romaji_char(ch)
             if mapped is None:
                 return False
@@ -651,9 +994,23 @@ def send_romaji_keys(romaji: str) -> bool:
                 _send_shifted_vk(vk)
             else:
                 _send_vk(vk)
+            sent += 1
+            if sent:
+                _set_ime_send_status(IME_SEND_PARTIAL)
+            if (not observed) and sent >= mora_at:
+                observed = True
+                state = _observe_first_mora(baseline)
+                # 合成観測できない／未確定のままなら送信を続ける。
+                # 確定済みと誤判定して止めると「こ」だけ残る。
+                if state == "composing":
+                    _ime_diag("first_mora_ok", reason="composing")
+                elif state != "unobserved":
+                    _ime_diag("first_mora_ok", reason=state)
         return True
     except Exception as e:
         logger.warning("romaji key send failed: %s", e)
+        if _ime_send_status != IME_SEND_UNSENT:
+            _set_ime_send_status(IME_SEND_PARTIAL)
         return False
 
 
@@ -908,7 +1265,100 @@ def _ime_hiragana_status(target: int, ime_hwnd: int) -> tuple[bool, str]:
         return False, "ime_mode_unreadable"
     if (int(conv_mode) & IME_CMODE_NATIVE) == 0 or (int(conv_mode) & IME_CMODE_KATAKANA):
         return False, "ime_mode_not_hiragana"
+    if (int(conv_mode) & IME_CMODE_ROMAN) == 0:
+        return False, "ime_roman_missing"
     return True, "ime_hiragana_on"
+
+
+def _capture_ime_lock(hwnd: int | None = None) -> dict[str, int] | None:
+    target = _resolve_ime_target(hwnd)
+    if not target:
+        return None
+    return {
+        "hwnd": int(target),
+        "tid": int(_target_thread_id(target) or 0),
+        "hkl": int(_target_keyboard_layout(target) or 0),
+        "pid": int(_window_pid(target) or 0),
+    }
+
+
+def _hwnd_matches_locked_target(hwnd: int, lock: dict[str, int]) -> bool:
+    locked = int(lock.get("hwnd") or 0)
+    if (not hwnd) or (not locked):
+        return False
+    if int(hwnd) == locked:
+        return True
+    if _window_root(hwnd) and _window_root(hwnd) == _window_root(locked):
+        return True
+    if _window_pid(hwnd) and _window_pid(hwnd) == int(lock.get("pid") or _window_pid(locked) or 0):
+        return True
+    return _is_ime_related_hwnd(hwnd)
+
+
+def _ensure_locked_target_alive() -> bool:
+    lock = _ime_lock
+    if (not lock) or (not _ime_feed_active):
+        return True
+    locked = int(lock.get("hwnd") or 0)
+    if not locked:
+        return False
+    current = _focused_target_hwnd()
+    try:
+        window_alive = bool(ctypes.windll.user32.IsWindow(locked))
+    except Exception:
+        window_alive = True
+    # 単体テストの偽 HWND では IsWindow が偽になるので、フォーカス一致なら続行する。
+    if (not window_alive) and int(current or 0) != locked:
+        fg_now = 0
+        try:
+            fg_now = int(ctypes.windll.user32.GetForegroundWindow() or 0)
+        except Exception:
+            fg_now = 0
+        if int(fg_now or 0) != locked and not _is_ime_related_hwnd(current) and not _is_ime_related_hwnd(fg_now):
+            return False
+    fg = 0
+    try:
+        fg = int(ctypes.windll.user32.GetForegroundWindow() or 0)
+    except Exception:
+        fg = 0
+    # 候補 UI や TextInputHost にフォーカスが移っても、元の入力先が前面なら続行する。
+    if _hwnd_matches_locked_target(current, lock) or _hwnd_matches_locked_target(fg, lock):
+        if current and int(current) == locked:
+            tid = _target_thread_id(current)
+            if lock.get("tid") and tid and int(tid) != int(lock["tid"]):
+                return False
+        return True
+    return False
+
+
+def _confirm_ime_stable(hwnd: int | None = None) -> tuple[bool, str]:
+    """同一対象で日本語・IME 開・ひらがな・ローマ字・修飾解放を連続確認する。"""
+    last_reason = "ime_target_missing"
+    matched = 0
+    lock = _ime_lock or _capture_ime_lock(hwnd)
+    polls = _STABLE_CONFIRM_POLLS if _ime_need_stable_confirm else 1
+    for i in range(max(1, polls)):
+        if lock and not _ensure_locked_target_alive():
+            return False, "ime_target_changed"
+        if not _modifiers_released():
+            return False, "ime_modifiers_down"
+        target = int((lock or {}).get("hwnd") or _resolve_ime_target(hwnd) or 0)
+        if not target:
+            return False, "ime_target_missing"
+        if not _keyboard_layout_is_japanese(target) and _keyboard_layout_is_non_japanese(target):
+            return False, "ime_layout_not_japanese"
+        ime_hwnd = _ime_hwnd_for_target(target)
+        ready, reason = _ime_hiragana_status(target, ime_hwnd)
+        last_reason = reason
+        if not ready:
+            matched = 0
+            if i + 1 < polls:
+                time.sleep(_STABLE_CONFIRM_SEC)
+        else:
+            matched += 1
+            if matched >= polls:
+                return True, reason
+    return False, last_reason
 
 
 def _nudge_ime_on_with_convert() -> None:
@@ -932,27 +1382,26 @@ def ensure_ime_hiragana_ready(hwnd: int | None = None) -> tuple[bool, str]:
         if not target:
             logger.warning("OS IME hiragana unconfirmed retries=%s reason=%s", retries, last_reason)
             return False, last_reason
+        global _ime_lock
+        _ime_lock = _capture_ime_lock(target)
 
         if not _ensure_japanese_layout(target):
             last_reason = "ime_layout_not_japanese"
 
         ime_hwnd = _ime_hwnd_for_target(target)
         ready, reason = _ime_hiragana_status(target, ime_hwnd)
+        if (not ready) and reason == "ime_roman_missing" and ime_hwnd:
+            _apply_ime_hiragana(target, ime_hwnd)
+            ready, reason = _ime_hiragana_status(target, ime_hwnd)
         if ready:
-            if ime_hwnd:
-                mode_now = _ime_control(ime_hwnd, IMC_GETCONVERSIONMODE, 0)
-                if mode_now is not None and (int(mode_now) & IME_CMODE_ROMAN) == 0:
-                    _apply_ime_hiragana(target, ime_hwnd)
-                    ready, reason = _ime_hiragana_status(target, ime_hwnd)
-                    if not ready:
-                        last_reason = reason
-                    else:
-                        return True, reason
-                else:
-                    return True, reason
-            else:
-                return True, reason
-        last_reason = reason
+            stable, stable_reason = _confirm_ime_stable(target)
+            if stable:
+                return True, stable_reason
+            last_reason = stable_reason
+            ready = False
+        last_reason = reason if ready is False and last_reason == "ime_hiragana_on" else last_reason
+        if not ready:
+            last_reason = last_reason or reason
 
         for wait_sec in _IME_RETRY_WAITS_SEC:
             retries += 1
@@ -977,8 +1426,11 @@ def ensure_ime_hiragana_ready(hwnd: int | None = None) -> tuple[bool, str]:
             ime_hwnd = _ime_hwnd_for_target(target)
             ready, reason = _ime_hiragana_status(target, ime_hwnd)
             if ready:
-                logger.info("OS IME hiragana ready retries=%s", retries)
-                return True, reason
+                stable, stable_reason = _confirm_ime_stable(target)
+                if stable:
+                    logger.info("OS IME hiragana ready retries=%s", retries)
+                    return True, stable_reason
+                reason = stable_reason
             if (not convert_sent) and reason == "ime_open_unconfirmed":
                 _nudge_ime_on_with_convert()
                 convert_sent = True
@@ -989,8 +1441,11 @@ def ensure_ime_hiragana_ready(hwnd: int | None = None) -> tuple[bool, str]:
                 ime_hwnd = _ime_hwnd_for_target(target)
                 ready, reason = _ime_hiragana_status(target, ime_hwnd)
                 if ready:
-                    logger.info("OS IME hiragana ready retries=%s convert=1", retries)
-                    return True, reason
+                    stable, stable_reason = _confirm_ime_stable(target)
+                    if stable:
+                        logger.info("OS IME hiragana ready retries=%s convert=1", retries)
+                        return True, stable_reason
+                    reason = stable_reason
             last_reason = reason
 
         if _keyboard_layout_is_non_japanese(target):
@@ -1046,12 +1501,14 @@ def has_latin_japanese_mix(text: str) -> bool:
     return bool(_MIXED_LATIN_RE.search(src) and _MIXED_JP_RE.search(src))
 
 
-def split_latin_japanese_segments(text: str) -> list[tuple[str, str]] | None:
-    """日本語＋英字混在を (kind, text) に分ける。扱えない文字があれば None。"""
+def split_latin_japanese_segment_spans(
+    text: str,
+) -> list[tuple[str, str, int, int]] | None:
+    """混在文を (kind, text, start, end) に分ける。数字+単位は 1 つの ascii 単位。"""
     src = unicodedata.normalize("NFKC", text or "")
     if not src or "\n" in src or "\r" in src or "\t" in src:
         return None
-    out: list[tuple[str, str]] = []
+    raw: list[tuple[str, str, int, int]] = []
     for m in _MIXED_TOKEN_RE.finditer(src):
         tok = m.group(0)
         if tok.isspace():
@@ -1066,27 +1523,60 @@ def split_latin_japanese_segments(text: str) -> list[tuple[str, str]] | None:
             kind = "jp"
         else:
             return None
-        if out and out[-1][0] == kind and kind in ("jp", "latin"):
-            out[-1] = (kind, out[-1][1] + tok)
+        if raw and raw[-1][0] == kind and kind in ("jp", "latin"):
+            prev = raw[-1]
+            raw[-1] = (kind, prev[1] + tok, prev[2], m.end())
         else:
-            out.append((kind, tok))
-    return out
+            raw.append((kind, tok, m.start(), m.end()))
+    merged: list[tuple[str, str, int, int]] = []
+    for kind, tok, start, end in raw:
+        if (
+            merged
+            and kind in ("digit", "latin")
+            and merged[-1][0] in ("digit", "latin", "ascii")
+        ):
+            prev = merged[-1]
+            merged[-1] = ("ascii", prev[1] + tok, prev[2], end)
+        else:
+            merged.append((kind, tok, start, end))
+    return merged
+
+
+def split_latin_japanese_segments(text: str) -> list[tuple[str, str]] | None:
+    """日本語＋英字混在を (kind, text) に分ける。扱えない文字があれば None。"""
+    spans = split_latin_japanese_segment_spans(text)
+    if not spans:
+        return None
+    return [(kind, tok) for kind, tok, _s, _e in spans]
 
 
 def prepare_mixed_ime_segments(text: str) -> list[tuple[str, str]] | None:
-    """混在文を挿入単位へ。日本語区間はローマ字、英字は貼り付け用原文。失敗時 None。"""
-    segs = split_latin_japanese_segments(text)
-    if not segs:
+    """混在文を挿入単位へ。日本語区間はローマ字、英数字は貼り付け用原文。失敗時 None。"""
+    src = unicodedata.normalize("NFKC", text or "")
+    spans = split_latin_japanese_segment_spans(src)
+    if not spans:
         return None
     prepared: list[tuple[str, str]] = []
-    for kind, tok in segs:
+    for kind, tok, start, end in spans:
         if kind == "jp":
-            roma = prepare_ime_romaji(tok)
+            hira = to_hiragana(
+                tok,
+                context=src,
+                span_start=start,
+                span_len=end - start,
+            )
+            if not hira:
+                roma = prepare_ime_romaji(tok)
+            else:
+                hira_n = _normalize_ime_source(hira)
+                roma = hira_to_romaji(hira_n)
+                if roma and len(hira_n) > _IME_MAX_COMPOSITION_CHARS:
+                    roma = None
             if not roma:
                 return None
             prepared.append(("ime", roma))
             continue
-        if kind in ("latin", "digit", "space"):
+        if kind in ("latin", "digit", "space", "ascii"):
             prepared.append(("paste", tok if kind != "space" else " "))
             continue
         return None
@@ -1098,13 +1588,18 @@ def prepare_mixed_ime_segments(text: str) -> list[tuple[str, str]] | None:
 def _paste_committed_text(text: str) -> bool:
     if not text:
         return True
+    if not _ensure_locked_target_alive():
+        _mark_target_changed()
+        return False
     try:
         from core.injector import inject_text
 
         inject_text(text)
+        _ime_diag("clipboard_paste", span=text, ok=True)
         return True
     except Exception as e:
         logger.warning("mixed IME committed paste failed: %s", e)
+        _ime_diag("clipboard_fail", span=text, error=str(e))
         return False
 
 
@@ -1134,11 +1629,30 @@ def mixed_latin_can_stay_uncommitted(text: str) -> bool:
     return saw_latin
 
 
+def _wait_prefix_ime_committed() -> bool:
+    """前半 IME の確定完了と対象同一性を確認してから次区間へ進む。"""
+    if not _ensure_locked_target_alive():
+        _mark_target_changed()
+        return False
+    snap = _ime_progress_snapshot()
+    _ime_diag("ime_settle", comp_len=len(snap[1] or ""), text_len=snap[0])
+    if snap[1]:
+        _wait_for_ime_settle(0.8)
+        snap = _ime_progress_snapshot()
+        if snap[1]:
+            return False
+    return _ensure_locked_target_alive()
+
+
 def _restore_hiragana_after_latin() -> bool:
     """Shift+英字で英数モードへ落ちた IME を、未確定のままひらがなへ戻す。"""
-    target = _resolve_ime_target()
+    global _ime_need_stable_confirm
+    if not _ensure_locked_target_alive():
+        return False
+    target = int((_ime_lock or {}).get("hwnd") or _resolve_ime_target() or 0)
     if not target:
         return False
+    _ime_need_stable_confirm = True
     ime_hwnd = _ime_hwnd_for_target(target)
     if ime_hwnd:
         _apply_ime_hiragana(target, ime_hwnd)
@@ -1278,10 +1792,12 @@ def try_feed_os_ime_mixed_uncommitted(text: str) -> bool:
         time.sleep(_SPACE_WAIT_SEC)
         _send_vk(VK_SPACE)
         _wait_for_ime_settle()
+        _set_ime_send_status(IME_SEND_CONFIRMED)
         return True
     except Exception as e:
         logger.warning("OS IME uncommitted mixed failed: %s", e)
         if started:
+            _set_ime_send_status(IME_SEND_PARTIAL)
             _cancel_ime_composition()
         return False
 
@@ -1310,18 +1826,33 @@ def try_feed_os_ime_mixed(text: str) -> bool:
         return False
 
     inserted = False
+    confirmed_until = 0
     for idx, (kind, payload) in enumerate(prepared):
+        if not _ensure_locked_target_alive():
+            _mark_target_changed()
+            _set_ime_send_status(IME_SEND_PARTIAL if inserted else IME_SEND_UNSENT)
+            return False
         if kind == "paste":
+            if inserted and not _wait_prefix_ime_committed():
+                _ime_diag("fail", reason="prefix_ime_unsettled")
+                _set_ime_send_status(IME_SEND_PARTIAL)
+                return False
             if not _paste_committed_text(payload):
+                _ime_diag("fail", reason="clipboard_or_paste")
                 if not inserted:
+                    _set_ime_send_status(IME_SEND_UNSENT)
                     return False
-                rest = "".join(p for _k, p in prepared[idx:])
-                _paste_committed_text(rest)
-                return True
+                _set_ime_send_status(IME_SEND_PARTIAL)
+                return False
             inserted = True
-            # 貼り付け直後は IME 確定待ち。すぐローマ字を送ると末尾欠落や誤変換が起きやすい。
+            confirmed_until = idx + 1
+            _set_ime_send_status(IME_SEND_PARTIAL)
             time.sleep(0.08)
             continue
+        if inserted and not _wait_prefix_ime_committed():
+            _ime_diag("fail", reason="prefix_ime_unsettled_before_jp")
+            _set_ime_send_status(IME_SEND_PARTIAL)
+            return False
         ready, reason = ensure_ime_hiragana_ready()
         if (not ready) or (not send_romaji_then_space(payload)):
             logger.warning(
@@ -1329,13 +1860,22 @@ def try_feed_os_ime_mixed(text: str) -> bool:
                 reason if not ready else "ime_romaji_send_failed",
                 inserted,
             )
-            if not inserted:
+            _ime_diag("fail", reason=reason if not ready else "ime_romaji_send_failed")
+            if not inserted and ime_send_status() == IME_SEND_UNSENT:
                 return False
-            # 残りはローマ字を送らず、元テキストの未挿入側を貼る。
-            rest_src = _mixed_remaining_source(text, prepared, idx)
-            _paste_committed_text(rest_src)
-            return True
+            # 確認済み区間は再送しない。不明なら残りも自動貼り付けしない。
+            if inserted and ime_send_status() != IME_SEND_PARTIAL:
+                rest_src = _mixed_remaining_source(text, prepared, idx)
+                if rest_src and _paste_committed_text(rest_src):
+                    _set_ime_send_status(IME_SEND_CONFIRMED)
+                    return True
+            _set_ime_send_status(IME_SEND_PARTIAL)
+            return False
         inserted = True
+        confirmed_until = idx + 1
+        _set_ime_send_status(IME_SEND_PARTIAL)
+    _ = confirmed_until
+    _set_ime_send_status(IME_SEND_CONFIRMED)
     return True
 
 
@@ -1346,20 +1886,14 @@ def _mixed_remaining_source(
 ) -> str:
     """失敗箇所以降に対応する原文断片。復元できないときは残り全体を返す。"""
     src = unicodedata.normalize("NFKC", original or "")
-    segs = split_latin_japanese_segments(original) or []
+    spans = split_latin_japanese_segment_spans(src) or []
     if failed_idx <= 0:
         return src
-    consumed = 0
-    built = 0
-    for kind, tok in segs:
-        piece = " " if kind == "space" else tok
-        if built >= failed_idx:
-            break
-        consumed += len(piece)
-        built += 1
-    if consumed <= 0 or consumed > len(src):
-        return "".join(p for _k, p in prepared[failed_idx:])
-    return src[consumed:]
+    if 0 <= failed_idx < len(spans):
+        return src[spans[failed_idx][2] :]
+    if failed_idx >= len(spans) and spans:
+        return ""
+    return "".join(p for _k, p in prepared[failed_idx:])
 
 
 def try_feed_os_ime(text: str) -> bool:
@@ -1369,39 +1903,72 @@ def try_feed_os_ime(text: str) -> bool:
     先頭大文字の英字混在は英字も未確定のまま 1 回変換する。それ以外の英字混在は英字を貼り付ける。
     """
     src = text or ""
+    global _ime_lock, _ime_need_stable_confirm, _ime_feed_active
+    _ime_lock = None
+    _ime_feed_active = True
+    _set_ime_send_status(IME_SEND_UNSENT)
     if not src.strip():
+        _ime_feed_active = False
         return False
     if not _text_allows_os_ime(src):
         logger.warning("OS IME paste fallback reason=%s", "ime_language_not_japanese")
+        _ime_feed_active = False
         return False
     if len(src) > _IME_MAX_SOURCE_CHARS:
         logger.warning("OS IME paste fallback reason=%s", "ime_source_too_long")
+        _ime_feed_active = False
         return False
+    _ime_diag("feed_begin", text=src, mixed=has_latin_japanese_mix(src))
     if has_latin_japanese_mix(src):
-        return try_feed_os_ime_mixed(src)
+        ok = try_feed_os_ime_mixed(src)
+        if ok:
+            _ime_need_stable_confirm = False
+            _set_ime_send_status(IME_SEND_CONFIRMED)
+        _ime_feed_active = False
+        return ok
     roma = prepare_ime_romaji(src)
     if not roma:
         logger.warning("OS IME paste fallback reason=%s", "ime_composition_unprepared")
+        _ime_diag("fail", reason="ime_composition_unprepared", romaji="")
+        _ime_feed_active = False
         return False
+    _ime_diag("romaji_ready", romaji=roma)
 
     if not _wait_for_modifiers_released():
         logger.warning("OS IME paste fallback reason=%s", "ime_modifiers_down")
+        _ime_feed_active = False
         return False
     ready, reason = ensure_ime_hiragana_ready()
     if not ready:
         logger.warning("OS IME paste fallback reason=%s", reason)
+        _ime_feed_active = False
         return False
     target = _resolve_ime_target()
     if _keyboard_layout_is_non_japanese(target):
         logger.warning("OS IME paste fallback reason=%s", "ime_layout_not_japanese")
+        _ime_feed_active = False
         return False
     if not _modifiers_released():
         logger.warning("OS IME paste fallback reason=%s", "ime_modifiers_down")
+        _ime_feed_active = False
+        return False
+    if not _ensure_locked_target_alive():
+        _mark_target_changed()
+        _ime_feed_active = False
         return False
 
     if not send_romaji_then_space(roma):
         logger.warning("OS IME romaji send failed; fallback to paste")
+        _ime_diag("fail", reason="ime_romaji_send_failed")
+        if ime_send_status() == IME_SEND_UNSENT:
+            _ime_feed_active = False
+            return False
+        _set_ime_send_status(IME_SEND_PARTIAL)
+        _ime_feed_active = False
         return False
+    _set_ime_send_status(IME_SEND_CONFIRMED)
+    _ime_need_stable_confirm = False
+    _ime_feed_active = False
     return True
 
 
@@ -1415,6 +1982,7 @@ def inject_normal_text(text: str) -> bool:
     t = text or ""
     if not t:
         return False
+    begin_ime_diag_session()
     try:
         from core.dictionary import spoken_slash_symbol
 
@@ -1429,6 +1997,15 @@ def inject_normal_text(text: str) -> bool:
             return True
     except Exception as e:
         logger.warning("OS IME feed error: %s", e)
+        _set_ime_send_status(IME_SEND_PARTIAL)
+    if ime_send_status() == IME_SEND_PARTIAL or _ime_skip_fallback_paste:
+        logger.warning("OS IME partial send; skip full paste fallback")
+        _ime_diag("partial", reason="skip_full_paste")
+        return False
+    if _ime_lock and not _ensure_locked_target_alive():
+        logger.warning("OS IME target changed; skip paste to new focus")
+        _mark_target_changed()
+        return False
     pasted = t
     try:
         from core.dictionary import dictionary_manager

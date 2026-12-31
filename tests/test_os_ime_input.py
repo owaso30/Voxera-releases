@@ -830,3 +830,335 @@ def test_non_japanese_text_and_mode_skip_ime(monkeypatch):
     assert inject_normal_text("回答です") is False
     assert fed == []
     assert pasted == ["DICT:回答です"]
+
+
+def test_mixed_300m_is_one_paste_and_distance_reading(monkeypatch):
+    from core.os_ime_input import (
+        prepare_mixed_ime_segments,
+        split_latin_japanese_segments,
+        try_feed_os_ime,
+    )
+
+    src = "ここから300m行ったところに家があります。"
+    assert split_latin_japanese_segments(src) == [
+        ("jp", "ここから"),
+        ("ascii", "300m"),
+        ("jp", "行ったところに家があります。"),
+    ]
+    prepared = prepare_mixed_ime_segments(src)
+    assert prepared is not None
+    assert prepared[0][0] == "ime"
+    assert prepared[1] == ("paste", "300m")
+    assert prepared[2][0] == "ime"
+    assert prepared[2][1].startswith("itta")
+    assert "okonatta" not in prepared[2][1]
+    assert to_hiragana("ここから300m行った") == "ここから300mいった"
+    assert to_hiragana("西に300m行った") == "にしに300mいった"
+
+    sent: list[str] = []
+    pasted: list[str] = []
+    monkeypatch.setattr(
+        "core.settings.settings_manager.get_language_code",
+        lambda: "ja",
+    )
+    monkeypatch.setattr(
+        "core.os_ime_input.send_romaji_then_space",
+        lambda roma, **_k: sent.append(roma) or True,
+    )
+    monkeypatch.setattr(
+        "core.os_ime_input._paste_committed_text",
+        lambda text: pasted.append(text) or True,
+    )
+    monkeypatch.setattr(
+        "core.os_ime_input.ensure_ime_hiragana_ready",
+        lambda *_a, **_k: (True, "ime_hiragana_on"),
+    )
+    monkeypatch.setattr("core.os_ime_input._wait_for_modifiers_released", lambda *_a, **_k: True)
+    monkeypatch.setattr("core.os_ime_input._modifiers_released", lambda: True)
+    monkeypatch.setattr("core.os_ime_input._resolve_ime_target", lambda *_a, **_k: 22)
+    monkeypatch.setattr("core.os_ime_input._focused_target_hwnd", lambda: 22)
+    monkeypatch.setattr("core.os_ime_input._keyboard_layout_is_non_japanese", lambda *_a, **_k: False)
+    monkeypatch.setattr("core.os_ime_input._wait_prefix_ime_committed", lambda: True)
+    monkeypatch.setattr("core.os_ime_input._ensure_locked_target_alive", lambda: True)
+    monkeypatch.setattr("core.os_ime_input.time.sleep", lambda _s: None)
+    assert try_feed_os_ime(src) is True
+    assert pasted == ["300m"]
+    assert sent[0] == prepared[0][1]
+    assert sent[1] == prepared[2][1]
+    assert sent[0].count("kokokara") == 1
+
+
+def test_mixed_clipboard_failure_does_not_paste_romaji(monkeypatch):
+    from core.os_ime_input import inject_normal_text, try_feed_os_ime
+
+    sent: list[str] = []
+    pasted: list[str] = []
+    monkeypatch.setattr(
+        "core.settings.settings_manager.get_language_code",
+        lambda: "ja",
+    )
+    monkeypatch.setattr(
+        "core.os_ime_input.send_romaji_then_space",
+        lambda roma, **_k: sent.append(roma) or True,
+    )
+    monkeypatch.setattr("core.os_ime_input._paste_committed_text", lambda _t: False)
+    monkeypatch.setattr("core.injector.inject_text", lambda text: pasted.append(text))
+    monkeypatch.setattr(
+        "core.dictionary.dictionary_manager.apply",
+        lambda text: f"DICT:{text}",
+    )
+    monkeypatch.setattr(
+        "core.os_ime_input.ensure_ime_hiragana_ready",
+        lambda *_a, **_k: (True, "ime_hiragana_on"),
+    )
+    monkeypatch.setattr("core.os_ime_input._wait_for_modifiers_released", lambda *_a, **_k: True)
+    monkeypatch.setattr("core.os_ime_input._modifiers_released", lambda: True)
+    monkeypatch.setattr("core.os_ime_input._resolve_ime_target", lambda *_a, **_k: 22)
+    monkeypatch.setattr("core.os_ime_input._keyboard_layout_is_non_japanese", lambda *_a, **_k: False)
+    monkeypatch.setattr("core.os_ime_input._wait_prefix_ime_committed", lambda: True)
+    monkeypatch.setattr("core.os_ime_input._ensure_locked_target_alive", lambda: True)
+    src = "ここから300m行ったところに家があります。"
+    assert try_feed_os_ime(src) is False
+    assert pasted == []
+    assert all(not s.isascii() or "300" not in s for s in sent)
+    inject_normal_text(src)
+    # 前半 IME 済みなら全文再貼り付けしない
+    assert "DICT:" + src not in pasted
+    assert not any("kokokara" in p or "itta" in p for p in pasted)
+
+
+def test_ife_or_fallback_representative_readings():
+    from core.ife_language import IFE_LANGUAGE_IID
+    from core.os_ime_input import probe_ifelanguage
+
+    assert IFE_LANGUAGE_IID == "{019F7152-E6DB-11D0-83C3-00C04FDDB82E}"
+    info = probe_ifelanguage()
+    assert "created" in info
+    assert to_hiragana("活動拠点") == "かつどうきょてん"
+    assert to_hiragana("東京で作業を行った") == "とうきょうでさぎょうをおこなった"
+    assert "300m" in to_hiragana("ここから西に300m行った")
+    assert to_hiragana("ここから西に300m行った").endswith("いった")
+    assert to_hiragana("今日は") == "きょうは"
+    assert to_hiragana("一人") == "ひとり"
+    assert to_hiragana("二人") == "ふたり"
+    assert to_hiragana("Python") == "Python"
+    assert "API" in (to_hiragana("APIを確認") or "API")
+    hira_addr = to_hiragana("東京都渋谷区神宮前1-2-3")
+    assert "1-2-3" in hira_addr
+    assert "とうきょう" in hira_addr
+
+
+def test_ife_fallback_when_phonetic_missing(monkeypatch):
+    monkeypatch.setattr("core.os_ime_input._ife_hiragana", lambda *_a, **_k: "")
+    assert to_hiragana("活動拠点") == "かつどうきょてん"
+    assert to_hiragana("今日は") == "きょうは"
+
+
+def test_ime_ready_requires_roman_and_stable(monkeypatch):
+    from core.os_ime_input import ensure_ime_hiragana_ready
+
+    mode = {"v": 0x09}
+
+    def _control(_ime, cmd, value=0):
+        if cmd == 0x0002:
+            mode["v"] = int(value)
+            return 1
+        if cmd == 0x0005:
+            return 1
+        if cmd == 0x0001:
+            return mode["v"]
+        return 1
+
+    monkeypatch.setattr("core.os_ime_input._focused_target_hwnd", lambda: 22)
+    monkeypatch.setattr("core.os_ime_input.time.sleep", lambda _s: None)
+    monkeypatch.setattr("core.os_ime_input._wait_for_modifiers_released", lambda *_a, **_k: True)
+    monkeypatch.setattr("core.os_ime_input._modifiers_released", lambda: True)
+    monkeypatch.setattr("core.os_ime_input._ensure_japanese_layout", lambda *_a, **_k: True)
+    monkeypatch.setattr("core.os_ime_input._keyboard_layout_is_non_japanese", lambda *_a, **_k: False)
+    monkeypatch.setattr("core.os_ime_input._keyboard_layout_is_japanese", lambda *_a, **_k: True)
+    monkeypatch.setattr("ctypes.windll.imm32.ImmGetDefaultIMEWnd", lambda _hwnd: 11)
+    monkeypatch.setattr("ctypes.windll.imm32.ImmGetContext", lambda _hwnd: 0)
+    monkeypatch.setattr("core.os_ime_input._ime_control", _control)
+    ready, reason = ensure_ime_hiragana_ready()
+    assert ready is True
+    assert reason == "ime_hiragana_on"
+    assert mode["v"] & 0x10
+
+
+def test_ime_focus_change_aborts_without_paste(monkeypatch):
+    from core.os_ime_input import inject_normal_text, try_feed_os_ime
+
+    sent: list[str] = []
+    pasted: list[str] = []
+    monkeypatch.setattr("core.os_ime_input.prepare_ime_romaji", lambda _t: "kaitou")
+    monkeypatch.setattr("core.os_ime_input._wait_for_modifiers_released", lambda *_a, **_k: True)
+    monkeypatch.setattr("core.os_ime_input._modifiers_released", lambda: True)
+    monkeypatch.setattr(
+        "core.os_ime_input.ensure_ime_hiragana_ready",
+        lambda *_a, **_k: (True, "ime_hiragana_on"),
+    )
+    monkeypatch.setattr("core.os_ime_input._resolve_ime_target", lambda *_a, **_k: 22)
+    monkeypatch.setattr("core.os_ime_input._keyboard_layout_is_non_japanese", lambda *_a, **_k: False)
+    monkeypatch.setattr("core.os_ime_input._ensure_locked_target_alive", lambda: False)
+    monkeypatch.setattr(
+        "core.os_ime_input.send_romaji_then_space",
+        lambda roma, **_k: sent.append(roma) or True,
+    )
+    monkeypatch.setattr("core.injector.inject_text", lambda text: pasted.append(text))
+    monkeypatch.setattr(
+        "core.settings.settings_manager.get_language_code",
+        lambda: "ja",
+    )
+    monkeypatch.setattr(
+        "core.dictionary.dictionary_manager.apply",
+        lambda text: f"DICT:{text}",
+    )
+    assert try_feed_os_ime("回答です") is False
+    assert sent == []
+    inject_normal_text("回答です")
+    assert pasted == []
+
+
+def test_ime_partial_send_skips_full_paste(monkeypatch):
+    from core.os_ime_input import IME_SEND_PARTIAL, inject_normal_text
+
+    pasted: list[str] = []
+    monkeypatch.setattr(
+        "core.settings.settings_manager.get_language_code",
+        lambda: "ja",
+    )
+    monkeypatch.setattr("core.os_ime_input.try_feed_os_ime", lambda _t: False)
+    monkeypatch.setattr("core.os_ime_input.ime_send_status", lambda: IME_SEND_PARTIAL)
+    monkeypatch.setattr("core.injector.inject_text", lambda text: pasted.append(text))
+    monkeypatch.setattr(
+        "core.dictionary.dictionary_manager.apply",
+        lambda text: f"DICT:{text}",
+    )
+    assert inject_normal_text("活動拠点はどこですか？") is False
+    assert pasted == []
+
+
+def test_ime_imm_unavailable_still_falls_back(monkeypatch):
+    from core.os_ime_input import inject_normal_text
+
+    sent, pasted = _stub_ime_ready_path(
+        monkeypatch, open_status=1, conv_mode=0x19, ime_hwnd=0
+    )
+    inject_normal_text("回答です")
+    assert sent == []
+    assert pasted == ["回答です"]
+
+
+def test_inject_text_raises_when_clipboard_write_fails(monkeypatch):
+    from core.injector import InjectionError, inject_text
+
+    monkeypatch.setattr("core.injector.cleanup_clipboard_markers", lambda: None)
+    monkeypatch.setattr("core.injector.pyperclip.copy", lambda _t: (_ for _ in ()).throw(RuntimeError("clip")))
+    monkeypatch.setattr("core.injector.send_key", lambda _k: None)
+    try:
+        inject_text("300m")
+        raised = False
+    except InjectionError:
+        raised = True
+    assert raised is True
+
+
+def test_first_mora_unobserved_composition_does_not_abort(monkeypatch):
+    from core import os_ime_input as ime
+
+    sent: list[int] = []
+    snaps = {"n": 0}
+
+    def _snap():
+        snaps["n"] += 1
+        # TSF/Win11 では合成が空、文字数だけ増えることがある
+        if snaps["n"] <= 1:
+            return 0, ""
+        return 1, ""
+
+    monkeypatch.setattr(ime, "_ime_progress_snapshot", _snap)
+    monkeypatch.setattr(ime, "_read_imm_composition", lambda _t: (False, ""))
+    monkeypatch.setattr(ime, "_ime_progress_hwnd", lambda: 22)
+    monkeypatch.setattr(ime, "_send_vk", lambda vk: sent.append(vk))
+    monkeypatch.setattr(ime, "_ensure_locked_target_alive", lambda: True)
+    monkeypatch.setattr(ime.time, "sleep", lambda _s: None)
+    ime._ime_lock = {"hwnd": 22, "tid": 1, "hkl": 0, "pid": 1}
+    ime._ime_feed_active = True
+    try:
+        assert ime.send_romaji_keys("kokokara") is True
+        assert sent == [ord(ch.upper()) for ch in "kokokara"]
+    finally:
+        ime._ime_lock = None
+        ime._ime_feed_active = False
+
+
+def test_first_mora_visible_composition_continues(monkeypatch):
+    from core import os_ime_input as ime
+
+    sent: list[int] = []
+    monkeypatch.setattr(ime, "_ime_progress_snapshot", lambda: (0, "こ"))
+    monkeypatch.setattr(ime, "_read_imm_composition", lambda _t: (True, "こ"))
+    monkeypatch.setattr(ime, "_ime_progress_hwnd", lambda: 22)
+    monkeypatch.setattr(ime, "_send_vk", lambda vk: sent.append(vk))
+    monkeypatch.setattr(ime, "_ensure_locked_target_alive", lambda: True)
+    monkeypatch.setattr(ime.time, "sleep", lambda _s: None)
+    ime._ime_lock = {"hwnd": 22, "tid": 1, "hkl": 0, "pid": 1}
+    ime._ime_feed_active = True
+    try:
+        assert ime.send_romaji_keys("ko") is True
+        assert sent == [ord("K"), ord("O")]
+    finally:
+        ime._ime_lock = None
+        ime._ime_feed_active = False
+
+
+def test_locked_target_allows_ime_candidate_focus(monkeypatch):
+    from core import os_ime_input as ime
+
+    ime._ime_lock = {"hwnd": 22, "tid": 7, "hkl": 0, "pid": 99}
+    ime._ime_feed_active = True
+    monkeypatch.setattr(ime, "_focused_target_hwnd", lambda: 88)
+    monkeypatch.setattr(ime.ctypes.windll.user32, "IsWindow", lambda _h: 1)
+    monkeypatch.setattr(ime.ctypes.windll.user32, "GetForegroundWindow", lambda: 22)
+    monkeypatch.setattr(ime, "_hwnd_matches_locked_target", lambda hwnd, lock: hwnd in (22, 88))
+    try:
+        assert ime._ensure_locked_target_alive() is True
+    finally:
+        ime._ime_lock = None
+        ime._ime_feed_active = False
+
+
+def test_locked_target_aborts_when_other_app_focused(monkeypatch):
+    from core import os_ime_input as ime
+
+    ime._ime_lock = {"hwnd": 22, "tid": 7, "hkl": 0, "pid": 99}
+    ime._ime_feed_active = True
+    monkeypatch.setattr(ime, "_focused_target_hwnd", lambda: 77)
+    monkeypatch.setattr(ime.ctypes.windll.user32, "IsWindow", lambda _h: 1)
+    monkeypatch.setattr(ime.ctypes.windll.user32, "GetForegroundWindow", lambda: 77)
+    monkeypatch.setattr(ime, "_hwnd_matches_locked_target", lambda hwnd, lock: hwnd == 22)
+    try:
+        assert ime._ensure_locked_target_alive() is False
+    finally:
+        ime._ime_lock = None
+        ime._ime_feed_active = False
+
+
+def test_progress_snapshot_uses_locked_hwnd(monkeypatch):
+    from core import os_ime_input as ime
+
+    seen: list[int] = []
+    ime._ime_lock = {"hwnd": 22, "tid": 1, "hkl": 0, "pid": 1}
+    monkeypatch.setattr(ime, "_focused_target_hwnd", lambda: 88)
+    monkeypatch.setattr(
+        ime.ctypes.windll.user32,
+        "SendMessageW",
+        lambda hwnd, *_a: seen.append(int(hwnd)) or 0,
+    )
+    monkeypatch.setattr(ime, "_read_imm_composition", lambda target: (False, ""))
+    try:
+        assert ime._ime_progress_hwnd() == 22
+        ime._ime_progress_snapshot()
+        assert seen == [22]
+    finally:
+        ime._ime_lock = None

@@ -5,7 +5,7 @@
 ; Version: keep in sync with core/updater.py APP_VERSION before shipping.
 
 #define MyAppName "Voxera"
-#define MyAppVersion "1.1.1"
+#define MyAppVersion "1.1.2"
 #define MyAppPublisher "Voxera"
 #define MyAppURL "https://github.com/owaso30/Voxera-releases"
 #define MyAppExeName "Voxera.exe"
@@ -64,7 +64,7 @@ Name: "{autodesktop}\{#MyShortcutName}"; Filename: "{app}\{#MyAppExeName}"; Task
 [Run]
 ; 手動インストール時: Finished ページの「Launch Voxera」チェックボックス（デフォルト ON）
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
-; サイレント更新時: アプリ内アップデーターが /SILENT または /VERYSILENT で起動した場合に Voxera を自動起動
+; サイレント更新時: アプリ内アップデーターが /SILENT で起動した場合に Voxera を自動起動
 ; RestartApplications/CloseApplications は親プロセスが先に app.quit() するため当てにできない
 Filename: "{app}\{#MyAppExeName}"; Flags: nowait skipifnotsilent runasoriginaluser
 

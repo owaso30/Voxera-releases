@@ -96,10 +96,13 @@ export type AccountCache = {
 export type UpdateInstallPhase =
   | "idle"
   | "checking"
+  | "preparing"
   | "downloading"
   | "verifying"
+  | "restarting"
   | "launching"
-  | "error";
+  | "error"
+  | "completed";
 
 export type UpdateInstallUi = {
   running: boolean;
@@ -108,6 +111,7 @@ export type UpdateInstallUi = {
   /** 0–100。null は不定進捗（アニメーション） */
   progressPct: number | null;
   error: string;
+  opId: string;
 };
 
 export function idleUpdateInstallUi(): UpdateInstallUi {
@@ -117,6 +121,7 @@ export function idleUpdateInstallUi(): UpdateInstallUi {
     label: "",
     progressPct: null,
     error: "",
+    opId: "",
   };
 }
 

@@ -13,6 +13,9 @@ import io
 import logging
 import threading
 import time
+from dataclasses import dataclass, field
+from typing import Any
+
 import numpy as np
 import httpx
 from groq import Groq
@@ -46,6 +49,65 @@ def _get_pipeline_httpx_client():
 # 音量が小さすぎる音声を正規化する際の目標ピーク値
 _NORMALIZE_PEAK = 0.3
 _MAX_FULL_PROMPT_CHARS = 420
+
+
+@dataclass
+class LiveTranscript:
+    """ライブ転写の結果。segments が空なら時刻境界は使えない。"""
+
+    text: str = ""
+    segments: list[dict[str, Any]] = field(default_factory=list)
+    response_format: str = "json"
+    prompt_kind: str = "full"
+
+
+def _segment_field(seg: Any, key: str, default: Any = None) -> Any:
+    if isinstance(seg, dict):
+        return seg.get(key, default)
+    return getattr(seg, key, default)
+
+
+def parse_whisper_segments(transcription: Any) -> list[dict[str, Any]]:
+    """verbose_json の segments を {start,end,text} に正規化する。取れなければ空。"""
+    raw = None
+    if transcription is None:
+        return []
+    if isinstance(transcription, dict):
+        raw = transcription.get("segments")
+    else:
+        raw = getattr(transcription, "segments", None)
+        if raw is None:
+            extra = getattr(transcription, "model_extra", None) or getattr(
+                transcription, "__pydantic_extra__", None
+            )
+            if isinstance(extra, dict):
+                raw = extra.get("segments")
+    if not isinstance(raw, (list, tuple)):
+        return []
+    out: list[dict[str, Any]] = []
+    for item in raw:
+        try:
+            start = float(_segment_field(item, "start"))
+            end = float(_segment_field(item, "end"))
+        except (TypeError, ValueError):
+            continue
+        if end < start:
+            continue
+        text = str(_segment_field(item, "text", "") or "")
+        out.append({"start": start, "end": end, "text": text})
+    return out
+
+
+def transcription_text_of(transcription: Any) -> str:
+    if transcription is None:
+        return ""
+    if isinstance(transcription, str):
+        return transcription.strip()
+    if isinstance(transcription, dict):
+        return str(transcription.get("text") or "").strip()
+    if hasattr(transcription, "text"):
+        return str(transcription.text or "").strip()
+    return str(transcription).strip()
 
 
 def _finalize_whisper_prompt(prompt: str) -> str:
@@ -223,15 +285,107 @@ class Transcriber:
                 **api_params,
             )
 
-            if isinstance(transcription, str):
-                return transcription.strip()
-            if hasattr(transcription, 'text'):
-                return transcription.text.strip()
-            return str(transcription).strip()
+            return transcription_text_of(transcription)
 
         except Exception as e:
             logger.error("Transcription error: %s", e, exc_info=True)
             return ""
+
+    def _live_prompt(
+        self,
+        screen_context_words: list[str] | None,
+        *,
+        bias_only_prompt: bool = False,
+        empty_prompt: bool = False,
+    ) -> tuple[str, str]:
+        if empty_prompt:
+            return "", "empty"
+        if bias_only_prompt:
+            bias = whisper_language_bias_line(self.language)
+            return (strip_utf16_surrogates(bias) if bias else ""), "bias"
+        return self._full_whisper_prompt(screen_context_words), "full"
+
+    def _create_transcription(self, api_params: dict) -> Any:
+        from core.retry import call_with_retry
+
+        return call_with_retry(
+            self.client.audio.transcriptions.create,
+            max_retries=2,
+            base_delay=0.35,
+            **api_params,
+        )
+
+    def transcribe_live(
+        self,
+        audio_data: np.ndarray,
+        screen_context_words: list[str] | None = None,
+        *,
+        bias_only_prompt: bool = False,
+        empty_prompt: bool = False,
+    ) -> LiveTranscript:
+        """ライブ転写専用。verbose_json の segment 時刻を取り、非対応なら json に戻す。"""
+        prompt, prompt_kind = self._live_prompt(
+            screen_context_words,
+            bias_only_prompt=bias_only_prompt,
+            empty_prompt=empty_prompt,
+        )
+        empty = LiveTranscript(text="", segments=[], response_format="json", prompt_kind=prompt_kind)
+        if self.client is None:
+            logger.warning("Groq client not initialized. Cannot transcribe.")
+            return empty
+        if len(audio_data) == 0:
+            logger.warning("Empty audio data, skipping transcription")
+            return empty
+
+        try:
+            audio_data = self._normalize_volume(audio_data)
+            audio_bytes = self._encode_audio(audio_data)
+            filename, content_type = self._audio_file_info()
+            base_params: dict = {
+                "file": (filename, audio_bytes, content_type),
+                "model": "whisper-large-v3-turbo",
+                "language": self.language or "en",
+            }
+            if prompt:
+                base_params["prompt"] = prompt
+
+            verbose_attempts = (
+                {
+                    **base_params,
+                    "response_format": "verbose_json",
+                    "timestamp_granularities": ["segment"],
+                },
+                {**base_params, "response_format": "verbose_json"},
+            )
+            last_err: Exception | None = None
+            for params in verbose_attempts:
+                try:
+                    transcription = self._create_transcription(params)
+                    text = transcription_text_of(transcription)
+                    segments = parse_whisper_segments(transcription)
+                    return LiveTranscript(
+                        text=text,
+                        segments=segments,
+                        response_format="verbose_json",
+                        prompt_kind=prompt_kind,
+                    )
+                except Exception as e:
+                    last_err = e
+                    logger.info("Live verbose_json unavailable, trying fallback: %s", e)
+
+            json_params = {**base_params, "response_format": "json"}
+            transcription = self._create_transcription(json_params)
+            if last_err is not None:
+                logger.warning("Live transcription fell back to json without segments")
+            return LiveTranscript(
+                text=transcription_text_of(transcription),
+                segments=[],
+                response_format="json",
+                prompt_kind=prompt_kind,
+            )
+        except Exception as e:
+            logger.error("Live transcription error: %s", e, exc_info=True)
+            return empty
 
     def transcribe_pipeline(
         self,

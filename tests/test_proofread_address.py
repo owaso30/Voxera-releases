@@ -43,3 +43,10 @@ def test_sentence_with_address_keeps_sentence_period():
 def test_two_prefectures_keep_list_comma():
     src = "東京都、大阪府の制度を比べます。"
     assert "東京都、大阪府" in text_proofreader.polish_local_only(src)
+
+
+def test_address_and_number_survive_common_format():
+    src = "住所は千葉県市原市五井中央西1-6-23です"
+    out = text_proofreader.polish_local_only(src)
+    assert "1-6-23" in out
+    assert out.endswith("です。")

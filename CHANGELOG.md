@@ -4,6 +4,14 @@ Voxera の変更点を記録します。公開リリースは [Voxera-releases](
 
 **公開リリース本文の言語: 日本語のみ**。利用者向けの文章を `release-notes/vX.Y.Z.md` に書き、`publish_github_release.ps1 -NotesFile` で掲載します。内部メモは [`docs/RELEASE_NOTES_ja.md`](docs/RELEASE_NOTES_ja.md)。
 
+## [1.1.2](https://github.com/owaso30/Voxera-releases/releases/tag/v1.1.2) — 2026-12-31
+
+### 改善
+- **日本語入力の安定性** — 数字や単位を含む文、入力の先頭、読みの取り違えを減らし、OS 標準 IME で最後まで入れやすくしました。
+- **句読点の整え** — 住所・数値・英字表記を保護したまま、文末の句点や疑問符を揃えるようにしました。
+- **アプリ内アップデートの進捗表示** — 準備から再起動までの状態を表示し、インストール中の進捗も見えるようにしました。
+- **ライブ転写のつなぎ目** — 途中確定の境界で、直前の語が次の認識へ影響しにくくしました。
+
 ## [1.1.1](https://github.com/owaso30/Voxera-releases/releases/tag/v1.1.1) — 2026-12-31
 
 ### 改善

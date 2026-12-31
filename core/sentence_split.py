@@ -34,8 +34,27 @@ def _is_false_extent_ja_period_boundary(text: str, period_index: int) -> bool:
     return any(before.endswith(s) for s in _FALSE_EXTENT_BEFORE_PERIOD)
 
 
+_PROTECTED_DOT_RE = re.compile(
+    r'https?://[A-Za-z0-9._~:/?#\[\]@!$&\'()*+,;=%\-]+'
+    r'|[A-Za-z]+\.[A-Za-z][A-Za-z0-9.]*'
+    r'|[A-Za-z]*\d+(?:\.\d+)+'
+    r'|\d+\.\d+'
+)
+
+
+def _dot_inside_protected_span(text: str, index: int) -> bool:
+    if index < 0 or index >= len(text) or text[index] != '.':
+        return False
+    for m in _PROTECTED_DOT_RE.finditer(text):
+        if m.start() <= index < m.end() and '.' in m.group(0):
+            return True
+    return False
+
+
 def _skip_auxiliary_period(text: str, i: int) -> bool:
     """位置 i の句点が文境界に不適切か（数量のあとの誤句点など）。"""
+    if _dot_inside_protected_span(text, i):
+        return True
     return _is_false_extent_ja_period_boundary(text, i)
 
 
@@ -67,7 +86,7 @@ def split_sentences(text: str) -> list[str]:
             i = j
             continue
 
-        if t[i] == "." and (i == 0 or not t[i - 1].isdigit()):
+        if t[i] == "." and (i == 0 or not t[i - 1].isdigit()) and not _dot_inside_protected_span(t, i):
             j = i + 1
             if j >= n:
                 sentences.append(t[start:j].strip())
@@ -264,7 +283,7 @@ def next_sentence_end_exclusive(text: str, start_from: int = 0) -> int | None:
             while j < n and t[j] in " \t\n\r　":
                 j += 1
             return j
-        if t[i] == "." and (i == 0 or not t[i - 1].isdigit()):
+        if t[i] == "." and (i == 0 or not t[i - 1].isdigit()) and not _dot_inside_protected_span(t, i):
             j = i + 1
             if j >= n:
                 return j

@@ -35,25 +35,25 @@
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
+    <a class="skip-link" href="#top">本文へスキップ</a>
     <header class="site-nav">
       <div class="wrap inner">
         <a class="brand" href="/">
           <img src="assets/app_icon.png" width="36" height="36" alt="" />
           Voxera
         </a>
-        <nav aria-label="メイン">
-          <ul class="nav-links">
-            <li><a href="/#product">製品について</a></li>
-            <li><a href="/#developers">開発者の方へ</a></li>
-            <li><a href="/#features">主な特長</a></li>
-            <li><a href="/faq">FAQ</a></li>
-            <li><a href="/contact">お問い合わせ</a></li>
-            <li><a href="/privacy" aria-current="page">プライバシー</a></li>
-          </ul>
-        </nav>
-        <div class="nav-actions">
-          <a class="btn btn-ghost" href="/#pricing">料金</a>
-          <a class="btn btn-primary" href="/#download">ダウンロード</a>
+        <a class="btn btn-primary nav-download" href="/#download">ダウンロード</a>
+        <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="site-menu">
+          メニュー
+        </button>
+        <div class="nav-panel" id="site-menu">
+          <nav aria-label="メイン">
+            <ul class="nav-links">
+              <li><a href="/#dictation">使い方</a></li>
+              <li><a href="/#pricing">料金</a></li>
+              <li><a href="/faq">FAQ</a></li>
+            </ul>
+          </nav>
         </div>
       </div>
     </header>
@@ -207,39 +207,41 @@
 
     <footer class="site-footer">
       <div class="wrap footer-grid">
+        <div class="footer-brand">
+          <span class="brand-small">
+            <img src="assets/app_icon.png" width="28" height="28" alt="" />
+            Voxera
+          </span>
+          <span>Windows 10 / 11（64bit）</span>
+        </div>
         <div>
           <h4>製品</h4>
           <ul>
             <li><a href="/#product">概要</a></li>
             <li><a href="/#pricing">料金</a></li>
             <li><a href="/#download">ダウンロード</a></li>
+            <li><a href="/upgrade">Pro</a></li>
           </ul>
         </div>
         <div>
-          <h4>リソース</h4>
+          <h4>サポート</h4>
           <ul>
             <li><a href="/faq">FAQ</a></li>
+            <li><a href="/install-windows">インストール手順</a></li>
+            <li><a href="/blog/wispr-flow-windows-alternative">ガイド記事</a></li>
             <li><a href="/contact">お問い合わせ</a></li>
-            <li><a href="/privacy" aria-current="page">プライバシー</a></li>
+            <li><a href="/privacy">プライバシー</a></li>
             <li><a href="https://github.com/owaso30/Voxera-releases/releases">リリース</a></li>
-          </ul>
-        </div>
-        <div>
-          <h4>ご購入</h4>
-          <ul>
-            <li><a href="/upgrade">Pro にアップグレード</a></li>
           </ul>
         </div>
       </div>
       <div class="wrap footer-bottom">
-        <span class="brand-small">
-          <img src="assets/app_icon.png" width="28" height="28" alt="" />
-          © <span id="y"></span> Voxera
-        </span>
-        <span>Windows / Mac 対応</span>
+        <span>© <span id="y"></span> Voxera</span>
+        <a href="/privacy">プライバシー</a>
       </div>
     </footer>
     <script src="site-config.js"></script>
     <script src="upgrade-links.js"></script>
+    <script src="nav.js"></script>
   </body>
 </html>

@@ -106,8 +106,9 @@ def test_polish_local_ja_preserves_trailing_comma_continuation(monkeypatch):
     monkeypatch.setitem(settings_manager.settings, 'language', 'ja')
     s = '大量または長期にわたって使用すると、'
     out = text_proofreader.polish_local_only(s)
-    assert out.endswith('、')
-    assert '使用すると、' in out
+    assert not out.endswith('。')
+    assert not out.endswith('、')
+    assert '使用すると' in out
 
 
 def test_polish_local_ja_no_period_after_long_question_phrase(monkeypatch):

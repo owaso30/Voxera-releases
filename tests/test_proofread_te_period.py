@@ -41,17 +41,18 @@ def test_fix_ending_does_not_append_period_after_question_with_comma():
     assert TextProofreader._fix_ending(s2) == s2
 
 
-def test_te_comma_at_end_becomes_te_period():
-    """長めの文で末尾が「て、」になる誤りを「て。」に直す。"""
+def test_te_comma_at_end_drops_open_comma():
+    """終端の「て、」は未完の接続として読点だけ落とし、自動句点は付けない。"""
     assert TextProofreader._fix_ending(
         "明日までに資料を確認して、",
-    ) == "明日までに資料を確認して。"
-    assert TextProofreader._fix_ending("急いで送って、") == "急いで送って。"
-    assert TextProofreader._fix_ending("読んで、") == "読んで。"
+    ) == "明日までに資料を確認して"
+    assert TextProofreader._fix_ending("急いで送って、") == "急いで送って"
+    assert TextProofreader._fix_ending("読んで、") == "読んで"
+    assert TextProofreader._fix_ending("作業を続けて、") == "作業を続けて"
 
 
 def test_te_comma_halfwidth_comma():
-    assert TextProofreader._fix_ending("確認して,") == "確認して。"
+    assert TextProofreader._fix_ending("確認して,") == "確認して"
 
 
 def test_proofread_short_te_utterance():

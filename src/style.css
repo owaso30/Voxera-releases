@@ -1292,6 +1292,11 @@ select.input-block {
   display: none;
 }
 
+.spc-updates-status.is-preparing,
+.spc-updates-status.is-restarting {
+  color: var(--text);
+}
+
 /* === Update check button with built-in progress bar ===
  * `.btn--progress` モードに入ると、ボタン背景が左から右へ塗りつぶされ、
  * ラベル自体に「Downloading… 35% (48.4 / 139.0 MB)」を表示する（補助行は使わない）。

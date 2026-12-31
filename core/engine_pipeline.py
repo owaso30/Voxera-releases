@@ -483,6 +483,18 @@ def execute_recording_stop_pipeline(
                 had_live_emissions = live_injector.had_emissions
 
             audio_data = audio_recorder.stop_recording()
+            if live_injector is not None:
+                try:
+                    from core.live_interval_inject import _live_diag
+
+                    _live_diag(
+                        "stop_remain",
+                        remain=int(len(audio_data)),
+                        emitted=int(had_live_emissions),
+                        emitted_len=len(live_injector.emitted_text or ""),
+                    )
+                except Exception:
+                    pass
 
         if len(audio_data) == 0:
             if had_live_emissions:

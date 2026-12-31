@@ -106,3 +106,10 @@ def test_max_window_safe_prefix_leaves_trailing_incomplete():
     assert cut is not None
     assert s[:cut].strip().endswith("。")
     assert "second runs" not in s[:cut]
+
+
+def test_split_does_not_break_version_or_nodejs():
+    parts = split_sentences("版はv1.1.1です。Node.jsを使います。")
+    assert any("v1.1.1" in p for p in parts)
+    assert any("Node.js" in p for p in parts)
+    assert next_sentence_end_exclusive("Node.jsを使います。", 0) is not None

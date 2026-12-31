@@ -14,14 +14,31 @@ import {
 } from "./shell_helpers";
 
 type UpdateStatusPayload = {
+  opId?: string;
   phase?: string;
   written?: number;
   total?: number;
   error?: string;
+  fromVersion?: string;
+  toVersion?: string;
 };
 
 let updateStatusUnlisten: (() => void) | null = null;
 let updateStatusListenPromise: Promise<void> | null = null;
+let updateAckListenStarted = false;
+
+async function ackUpdateRender(opId: string) {
+  await new Promise<void>((resolve) => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => resolve());
+    });
+  });
+  try {
+    await invoke("update_render_ack", { opId });
+  } catch {
+    /* timeout on main is enough */
+  }
+}
 
 function applyUpdateUiToDom(ui: UpdateInstallUi) {
   const chk = document.getElementById(
@@ -41,6 +58,17 @@ function applyUpdateUiToDom(ui: UpdateInstallUi) {
       status.hidden = true;
       status.textContent = "";
       status.classList.remove("is-error");
+    }
+    return;
+  }
+
+  if (ui.phase === "completed") {
+    chk.disabled = false;
+    chk.textContent = ui.label || S.settingsUpdateCompleted;
+    if (status) {
+      status.hidden = false;
+      status.classList.remove("is-error");
+      status.textContent = ui.label || S.settingsUpdateCompleted;
     }
     return;
   }
@@ -104,6 +132,19 @@ function downloadingLabel(written: number, total: number): {
 
 function applyUpdateStatusPayload(payload: UpdateStatusPayload | undefined) {
   if (!payload) return;
+  const opId = String(payload.opId || shell.updateInstallUi.opId || "");
+  if (payload.phase === "preparing") {
+    setUpdateUi({
+      running: true,
+      phase: "preparing",
+      label: S.settingsUpdatePreparing,
+      progressPct: null,
+      error: "",
+      opId,
+    });
+    void ackUpdateRender(opId);
+    return;
+  }
   if (payload.phase === "downloading") {
     const next = downloadingLabel(
       Number(payload.written ?? 0),
@@ -115,6 +156,7 @@ function applyUpdateStatusPayload(payload: UpdateStatusPayload | undefined) {
       label: next.label,
       progressPct: next.progressPct,
       error: "",
+      opId,
     });
     return;
   }
@@ -125,16 +167,30 @@ function applyUpdateStatusPayload(payload: UpdateStatusPayload | undefined) {
       label: S.settingsUpdateVerifying,
       progressPct: null,
       error: "",
+      opId,
     });
     return;
   }
-  if (payload.phase === "launching") {
+  if (payload.phase === "restarting" || payload.phase === "launching") {
     setUpdateUi({
       running: true,
-      phase: "launching",
-      label: S.settingsUpdateLaunching,
+      phase: "restarting",
+      label: S.settingsUpdateRestarting,
       progressPct: null,
       error: "",
+      opId,
+    });
+    void ackUpdateRender(opId);
+    return;
+  }
+  if (payload.phase === "completed") {
+    setUpdateUi({
+      running: false,
+      phase: "completed",
+      label: S.settingsUpdateCompleted,
+      progressPct: 100,
+      error: "",
+      opId,
     });
     return;
   }
@@ -146,25 +202,66 @@ function applyUpdateStatusPayload(payload: UpdateStatusPayload | undefined) {
       label: msg,
       progressPct: null,
       error: payload.error || "",
+      opId,
     });
   }
 }
 
+async function refreshUpdateSnapshot() {
+  try {
+    const snap = (await invoke("update_status_snapshot")) as UpdateStatusPayload;
+    if (snap && snap.phase && snap.phase !== "idle") {
+      applyUpdateStatusPayload(snap);
+    }
+  } catch {
+    /* renderer without desktop bridge */
+  }
+}
+
 async function ensureUpdateStatusListen() {
-  if (updateStatusUnlisten) return;
-  if (updateStatusListenPromise) {
-    await updateStatusListenPromise;
+  if (updateStatusUnlisten) {
+    await refreshUpdateSnapshot();
     return;
+  }
+  if (updateStatusListenPromise) {
+    try {
+      await updateStatusListenPromise;
+    } catch {
+      updateStatusListenPromise = null;
+      updateStatusUnlisten = null;
+    }
+    if (updateStatusUnlisten) {
+      await refreshUpdateSnapshot();
+      return;
+    }
   }
   updateStatusListenPromise = listen<UpdateStatusPayload>(
     "voxera-update-status",
     ({ payload }) => {
       applyUpdateStatusPayload(payload);
     },
-  ).then((unlisten) => {
-    updateStatusUnlisten = unlisten;
-  });
+  )
+    .then((unlisten) => {
+      updateStatusUnlisten = unlisten;
+    })
+    .catch((err) => {
+      updateStatusListenPromise = null;
+      updateStatusUnlisten = null;
+      throw err;
+    });
   await updateStatusListenPromise;
+  await refreshUpdateSnapshot();
+}
+
+export async function bootstrapUpdateProgress() {
+  if (!updateAckListenStarted) {
+    updateAckListenStarted = true;
+  }
+  try {
+    await ensureUpdateStatusListen();
+  } catch {
+    updateStatusListenPromise = null;
+  }
 }
 
 export function renderSettingsUpdates(container: HTMLElement) {
@@ -271,14 +368,15 @@ export function renderSettingsUpdates(container: HTMLElement) {
           return;
         }
 
-        await ensureUpdateStatusListen();
         setUpdateUi({
           running: true,
-          phase: "downloading",
-          label: S.settingsUpdateStarting,
+          phase: "preparing",
+          label: S.settingsUpdatePreparing,
           progressPct: null,
           error: "",
         });
+        await ensureUpdateStatusListen();
+        void ackUpdateRender(shell.updateInstallUi.opId);
 
         try {
           await invoke("update_install", { url: pu, version: nv });
@@ -286,8 +384,8 @@ export function renderSettingsUpdates(container: HTMLElement) {
           if (shell.updateInstallUi.phase !== "error") {
             setUpdateUi({
               running: true,
-              phase: "launching",
-              label: S.settingsUpdateLaunching,
+              phase: "restarting",
+              label: S.settingsUpdateRestarting,
               progressPct: null,
               error: "",
             });
@@ -335,7 +433,5 @@ export function renderSettingsUpdates(container: HTMLElement) {
   container.append(wrap);
 
   applyUpdateUiToDom(shell.updateInstallUi);
-  if (shell.updateInstallUi.running) {
-    void ensureUpdateStatusListen();
-  }
+  void ensureUpdateStatusListen();
 }

@@ -11,7 +11,8 @@ import {
   nativeImage,
 } from "electron";
 import type { IpcMainInvokeEvent } from "electron";
-import { execFileSync, spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import {
@@ -21,6 +22,7 @@ import {
   mkdirSync,
   promises as fsp,
   readFileSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { Readable, Transform } from "node:stream";
@@ -159,6 +161,88 @@ let sendEvent = (channel: string, payload: unknown) => {
 };
 
 const UPDATE_EVENT_CHANNEL = "voxera-update-status";
+const UPDATE_ACK_CHANNEL = "voxera-update-render-ack";
+
+type UpdatePhase =
+  | "idle"
+  | "preparing"
+  | "downloading"
+  | "verifying"
+  | "restarting"
+  | "error"
+  | "completed";
+
+type UpdateSnapshot = {
+  opId: string;
+  phase: UpdatePhase;
+  written: number;
+  total: number;
+  error: string;
+  fromVersion: string;
+  toVersion: string;
+};
+
+let updateSnapshot: UpdateSnapshot = {
+  opId: "",
+  phase: "idle",
+  written: 0,
+  total: 0,
+  error: "",
+  fromVersion: "",
+  toVersion: "",
+};
+let updateInstallRunning = false;
+let updateAckWaiters: Array<(acked: boolean) => void> = [];
+
+function logUpdate(opId: string, event: string, extra = ""): void {
+  const time = new Date().toISOString();
+  const line = `${time} update op=${opId || "-"} event=${event}${extra ? " " + extra : ""}\n`;
+  try {
+    const dir = app.getPath("userData");
+    if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+    appendFileSync(path.join(dir, "voxera-update.log"), line, "utf8");
+  } catch {
+    /* ignore */
+  }
+  console.log(line.trim());
+}
+
+function publishUpdateSnapshot(patch: Partial<UpdateSnapshot>): UpdateSnapshot {
+  updateSnapshot = { ...updateSnapshot, ...patch };
+  sendEvent(UPDATE_EVENT_CHANNEL, { ...updateSnapshot });
+  logUpdate(
+    updateSnapshot.opId,
+    `phase_${updateSnapshot.phase}`,
+    `from=${updateSnapshot.fromVersion} to=${updateSnapshot.toVersion} written=${updateSnapshot.written} total=${updateSnapshot.total}`,
+  );
+  return updateSnapshot;
+}
+
+function waitForUpdateRenderAck(opId: string, timeoutMs = 1500): Promise<boolean> {
+  return new Promise((resolve) => {
+    let done = false;
+    const timer = setTimeout(() => {
+      if (done) return;
+      done = true;
+      logUpdate(opId, "render_ack_timeout");
+      resolve(false);
+    }, timeoutMs);
+    updateAckWaiters.push((acked) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      logUpdate(opId, acked ? "render_ack" : "render_ack_timeout");
+      resolve(acked);
+    });
+  });
+}
+
+function notifyUpdateRenderAck(opId: string): void {
+  if (opId && updateSnapshot.opId && opId !== updateSnapshot.opId) return;
+  const waiters = updateAckWaiters;
+  updateAckWaiters = [];
+  for (const w of waiters) w(true);
+}
 
 /**
  * GitHub Release 本文（Markdown）をネイティブダイアログ向けに簡易整形する。
@@ -268,28 +352,79 @@ async function downloadFileWithProgress(
 }
 
 /** Get-AuthenticodeSignature で簡易検証。Status='Valid' 以外は失敗扱い。 */
-function verifyAuthenticodeWindows(filePath: string): void {
-  if (process.platform !== "win32") return;
+function verifyAuthenticodeWindows(filePath: string): Promise<void> {
+  if (process.platform !== "win32") return Promise.resolve();
   const escaped = filePath.replace(/'/g, "''");
-  const out = execFileSync(
-    "powershell.exe",
-    [
-      "-NoProfile",
-      "-NonInteractive",
-      "-Command",
-      `(Get-AuthenticodeSignature -FilePath '${escaped}').Status`,
-    ],
-    { windowsHide: true, encoding: "utf8" },
-  );
-  const status = out.trim();
-  if (status !== "Valid") {
-    throw new Error(`Authenticode status: ${status || "Unknown"}`);
-  }
+  return new Promise((resolve, reject) => {
+    execFile(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        `(Get-AuthenticodeSignature -FilePath '${escaped}').Status`,
+      ],
+      { windowsHide: true, encoding: "utf8" },
+      (err, stdout) => {
+        if (err) {
+          reject(err);
+          return;
+        }
+        const status = String(stdout || "").trim();
+        if (status !== "Valid") {
+          reject(new Error(`Authenticode status: ${status || "Unknown"}`));
+          return;
+        }
+        resolve();
+      },
+    );
+  });
+}
+
+function spawnInstallerWindows(dest: string, args: string[]): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(dest, args, {
+      detached: true,
+      stdio: "ignore",
+      windowsHide: false,
+    });
+    let settled = false;
+    child.once("error", (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    });
+    child.once("spawn", () => {
+      if (settled) return;
+      settled = true;
+      child.unref();
+      resolve();
+    });
+  });
 }
 
 /** ダウンロード → 署名検証 → サイレントインストーラ起動 → 自プロセス終了。
  *  Inno Setup の RestartApplications=yes により、インストール完了後に Voxera が自動再起動する。 */
 async function installUpdateWindows(url: string, version: string): Promise<void> {
+  if (updateInstallRunning) {
+    throw new Error("Update install already in progress");
+  }
+  updateInstallRunning = true;
+  const opId = randomUUID();
+  const fromVersion = resolveUiAppVersion();
+  try {
+    await installUpdateWindowsLocked(url, version, opId, fromVersion);
+  } finally {
+    updateInstallRunning = false;
+  }
+}
+
+async function installUpdateWindowsLocked(
+  url: string,
+  version: string,
+  opId: string,
+  fromVersion: string,
+): Promise<void> {
   if (process.platform !== "win32") {
     throw new Error("Update install is only supported on Windows");
   }
@@ -317,18 +452,30 @@ async function installUpdateWindows(url: string, version: string): Promise<void>
   const safeVer = (version || "update").replace(/[^a-zA-Z0-9._-]/g, "");
   const dest = path.join(tmpdir(), `Voxera-Setup-${safeVer}.exe`);
 
-  sendEvent(UPDATE_EVENT_CHANNEL, { phase: "downloading", written: 0, total: 0 });
+  publishUpdateSnapshot({
+    opId,
+    phase: "preparing",
+    written: 0,
+    total: 0,
+    error: "",
+    fromVersion,
+    toVersion: safeVer,
+  });
+  logUpdate(opId, "preparing", `from=${fromVersion} to=${safeVer}`);
+  await waitForUpdateRenderAck(opId);
+
+  publishUpdateSnapshot({ phase: "downloading", written: 0, total: 0 });
   let expectedSize = 0;
   try {
     let lastTotal = 0;
     await downloadFileWithProgress(url, dest, (written, total) => {
       lastTotal = total;
-      sendEvent(UPDATE_EVENT_CHANNEL, { phase: "downloading", written, total });
+      publishUpdateSnapshot({ phase: "downloading", written, total });
     });
     expectedSize = lastTotal;
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    sendEvent(UPDATE_EVENT_CHANNEL, { phase: "error", error: msg });
+    publishUpdateSnapshot({ phase: "error", error: msg });
     throw new Error(`Download failed: ${msg}`);
   }
 
@@ -348,13 +495,15 @@ async function installUpdateWindows(url: string, version: string): Promise<void>
     } catch {
       /* ignore */
     }
-    sendEvent(UPDATE_EVENT_CHANNEL, { phase: "error", error: msg });
+    publishUpdateSnapshot({ phase: "error", error: msg });
     throw new Error(`Download failed: ${msg}`);
   }
 
-  sendEvent(UPDATE_EVENT_CHANNEL, { phase: "verifying" });
+  publishUpdateSnapshot({ phase: "verifying" });
+  logUpdate(opId, "verify_begin");
   try {
-    verifyAuthenticodeWindows(dest);
+    await verifyAuthenticodeWindows(dest);
+    logUpdate(opId, "verify_ok");
   } catch (e) {
     try {
       await fsp.unlink(dest);
@@ -362,35 +511,80 @@ async function installUpdateWindows(url: string, version: string): Promise<void>
       /* ignore */
     }
     const msg = e instanceof Error ? e.message : String(e);
-    sendEvent(UPDATE_EVENT_CHANNEL, { phase: "error", error: msg });
+    logUpdate(opId, "verify_fail", msg);
+    publishUpdateSnapshot({ phase: "error", error: msg });
     throw new Error(`Signature verification failed: ${msg}`);
   }
 
-  sendEvent(UPDATE_EVENT_CHANNEL, { phase: "launching" });
+  publishUpdateSnapshot({ phase: "restarting" });
+  await waitForUpdateRenderAck(opId);
 
-  // /VERYSILENT      : 進捗ダイアログも出さず完全に裏で実行（/SILENT だと進捗ダイアログが出る）
+  // /SILENT          : 進捗ウィンドウを表示する（/VERYSILENT だと非表示）
   // /SUPPRESSMSGBOXES: 確認系ダイアログを自動的に Yes 扱い
   // /CLOSEAPPLICATIONS / /RESTARTAPPLICATIONS: 万一 Voxera が残っていれば Restart Manager で閉じる保険
   // /NORESTART       : Windows 自体の再起動を抑止
   // 注: 自動再起動は Voxera.iss の `[Run]` 内 `skipifnotsilent` エントリが担う。
-  //     我々は spawn 後すぐ app.quit() するため、RestartApplications=yes だけでは不十分。
   const installerArgs = [
-    "/VERYSILENT",
+    "/SILENT",
     "/SUPPRESSMSGBOXES",
     "/CLOSEAPPLICATIONS",
     "/RESTARTAPPLICATIONS",
     "/NORESTART",
   ];
-  const child = spawn(dest, installerArgs, {
-    detached: true,
-    stdio: "ignore",
-    windowsHide: false,
-  });
-  child.unref();
+  try {
+    logUpdate(opId, "spawn_begin");
+    await spawnInstallerWindows(dest, installerArgs);
+    logUpdate(opId, "spawn_ok");
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    logUpdate(opId, "spawn_fail", msg);
+    publishUpdateSnapshot({ phase: "error", error: msg });
+    throw new Error(`Installer launch failed: ${msg}`);
+  }
 
-  // インストーラが完全にレジスタするまで少し待ってから自プロセスを落とす
-  await new Promise((resolve) => setTimeout(resolve, 600));
+  try {
+    const pendingPath = path.join(app.getPath("userData"), "voxera-update-pending.json");
+    writeFileSync(
+      pendingPath,
+      JSON.stringify({
+        opId,
+        fromVersion,
+        toVersion: updateSnapshot.toVersion,
+      }),
+      "utf8",
+    );
+  } catch {
+    /* ignore persist errors */
+  }
+  logUpdate(opId, "quit");
   app.quit();
+}
+
+function restoreCompletedUpdateIfNeeded(): void {
+  try {
+    const pendingPath = path.join(app.getPath("userData"), "voxera-update-pending.json");
+    if (!existsSync(pendingPath)) return;
+    const raw = readFileSync(pendingPath, "utf8");
+    const pending = JSON.parse(raw) as {
+      opId?: string;
+      fromVersion?: string;
+      toVersion?: string;
+    };
+    const current = resolveUiAppVersion();
+    if (pending.toVersion && current === pending.toVersion) {
+      publishUpdateSnapshot({
+        opId: pending.opId || "",
+        phase: "completed",
+        error: "",
+        fromVersion: pending.fromVersion || "",
+        toVersion: pending.toVersion,
+      });
+      logUpdate(pending.opId || "", "completed_after_restart", `version=${current}`);
+    }
+    void fsp.unlink(pendingPath);
+  } catch {
+    /* ignore */
+  }
 }
 
 const engine = new EngineIpc(
@@ -660,6 +854,7 @@ async function ensureMainWindow() {
 }
 
 app.whenReady().then(async () => {
+  restoreCompletedUpdateIfNeeded();
   if (process.platform === "win32") {
     app.setAppUserModelId(APP_BUNDLE_ID);
   }
@@ -778,6 +973,7 @@ ipcMain.handle(
         await shell.openExternal(String(args?.url ?? ""));
         return null;
       case "update_confirm_dialog":
+        logUpdate("", "confirm_dialog", `to=${String(args?.version ?? "")}`);
         return await confirmUpdateDialog(
           String(args?.version ?? ""),
           String(args?.notes ?? ""),
@@ -787,6 +983,11 @@ ipcMain.handle(
           String(args?.url ?? ""),
           String(args?.version ?? ""),
         );
+        return null;
+      case "update_status_snapshot":
+        return { ...updateSnapshot };
+      case "update_render_ack":
+        notifyUpdateRenderAck(String(args?.opId ?? ""));
         return null;
       case "app_version":
         return resolveUiAppVersion();

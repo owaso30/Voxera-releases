@@ -18,7 +18,10 @@ import {
 } from "./shell_helpers";
 import { setRequestRender } from "./shell_runtime";
 import { renderSettingsGeneral } from "./shell_page_general";
-import { renderSettingsUpdates } from "./shell_page_updates";
+import {
+  bootstrapUpdateProgress,
+  renderSettingsUpdates,
+} from "./shell_page_updates";
 import { renderSettingsMultilingual } from "./shell_page_multilingual";
 import { renderSettingsSpecialCommands } from "./shell_page_special";
 import { renderSettingsCustomInstructions } from "./shell_page_custom";
@@ -131,6 +134,7 @@ async function init() {
       window.location.hash = "settings";
     }
     await render();
+    void bootstrapUpdateProgress();
     window.addEventListener("hashchange", () => void render());
 
     listen<Record<string, unknown>>("voxera-engine", (ev) => {

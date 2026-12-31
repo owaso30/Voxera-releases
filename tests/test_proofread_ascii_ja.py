@@ -120,3 +120,26 @@ def test_ja_normalize_ascii_qmark_after_cjk():
 
 def test_ja_normalize_preserves_interrobang_style():
     assert _ja_normalize_question_ending("\u3048?!") == "\u3048?!"
+
+
+def test_ja_common_punctuation_plan_cases():
+    from core.proofreader import format_ja_common, text_proofreader
+
+    assert text_proofreader.polish_local_only("東京都内で。") == "東京都内で"
+    assert text_proofreader.polish_local_only("作業を続けて、") == "作業を続けて"
+    assert text_proofreader.polish_local_only("確認してください") == "確認してください。"
+    assert text_proofreader.polish_local_only("はい、,次へ") == "はい、次へ"
+    assert text_proofreader.polish_local_only("どこですか?。") == "どこですか？"
+    once = format_ja_common("はい、,次へ")
+    assert format_ja_common(once) == once
+    assert "3.14" in text_proofreader.polish_local_only("比率は3.14です")
+    assert "300m" in text_proofreader.polish_local_only("ここから300mです")
+    assert "v1.1.1" in text_proofreader.polish_local_only("版はv1.1.1です")
+    assert "Node.js" in text_proofreader.polish_local_only("Node.jsを使う")
+    assert "https://example.com/a" in text_proofreader.polish_local_only(
+        "詳細はhttps://example.com/aを見て"
+    )
+    from core.proofreader import format_ja_live_segment
+
+    assert format_ja_live_segment("今日はいい天気です") == "今日はいい天気です"
+    assert format_ja_live_segment("はい、,次へ") == "はい、次へ"
